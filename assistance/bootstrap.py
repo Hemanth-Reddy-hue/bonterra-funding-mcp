@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from importlib import metadata
 from pathlib import Path
 
-from bonterra import ROOT
+from assistance import ROOT
 
 ENV = ROOT / ".venv"
 PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -57,7 +57,7 @@ def missing_pins():
 def fingerprint():
     digest = hashlib.sha256(sys.version.encode())
     paths = [PINS, ROOT / "demo.py"]
-    for directory in ("bonterra", "tests"):
+    for directory in ("assistance", "tests"):
         paths.extend(sorted((ROOT / directory).rglob("*.py")))
     for path in paths:
         digest.update(path.relative_to(ROOT).as_posix().encode())
@@ -144,7 +144,7 @@ def setup(force=False):
 
 def initialize_default_database():
     """Publish a complete first-run database without replacing an existing file."""
-    from bonterra import funding
+    from assistance import funding
 
     if funding.DB.exists() or "FUND_DB" in os.environ:
         return

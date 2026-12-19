@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from bonterra import bootstrap, funding
+from assistance import bootstrap, funding
 
 
 def test_cached_setup(tmp_path, monkeypatch):

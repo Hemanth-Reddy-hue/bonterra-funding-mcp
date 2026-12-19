@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from bonterra import DEFAULT_DB
+from assistance import DEFAULT_DB
 
 DB = Path(os.getenv("FUND_DB", DEFAULT_DB)).resolve()
 ROLES = {"Approved": "manager", "Rejected": "manager", "Paid": "finance"}

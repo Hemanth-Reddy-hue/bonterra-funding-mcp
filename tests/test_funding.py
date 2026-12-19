@@ -4,9 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from bonterra import console as demo
-from bonterra import funding
-from bonterra.server import execute
+from assistance import console as demo
+from assistance import funding
+from assistance.server import execute
 
 C, M, F = "bridge_case", "bridge_manager", "bridge_finance"
 A, R, P = "approve_request", "reject_request", "record_payment"
@@ -205,7 +205,7 @@ def test_request_listing():
 
 
 def test_explorer(monkeypatch, capsys):
-    from bonterra.server import TOOLS
+    from assistance.server import TOOLS
 
     tool = {name: str(i) for i, name in enumerate(TOOLS, 1)}
     choices = iter(

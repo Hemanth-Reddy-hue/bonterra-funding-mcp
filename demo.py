@@ -6,7 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from bonterra import DEFAULT_DB, bootstrap, console
+from assistance import DEFAULT_DB, bootstrap, console
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Emergency assistance MCP client")
@@ -21,7 +21,7 @@ if __name__ == "__main__":
         help="Rerun setup checks and the full test suite before opening the demo",
     )
     args = parser.parse_args()
-    if not os.environ.get("BONTERRA_TEST_CHILD"):
+    if not os.environ.get("ASSISTANCE_TEST_CHILD"):
         try:
             bootstrap.setup(args.verify)
             bootstrap.initialize_default_database()
@@ -31,7 +31,7 @@ if __name__ == "__main__":
             parser.exit(130, "Setup cancelled.\n")
     if not Path(os.getenv("FUND_DB", DEFAULT_DB)).is_file():
         parser.error(
-            "Database missing. Run python -m bonterra.funding reset to initialize it."
+            "Database missing. Run python -m assistance.funding reset to initialize it."
         )
     try:
         asyncio.run(console.demo() if args.auto else console.interactive(args.org))

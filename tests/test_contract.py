@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from bonterra import console as demo
-from bonterra import funding
-from bonterra.server import execute
+from assistance import console as demo
+from assistance import funding
+from assistance.server import execute
 
 ROOT = Path(__file__).resolve().parent.parent
 APPROVE, REJECT, PAY = "approve_request", "reject_request", "record_payment"
@@ -188,13 +188,13 @@ def test_rollback_after_update(action, role, status):
 def cli(script, *args, staff=None, stdin=""):
     env = os.environ.copy()
     env.pop("STAFF", None)
-    env["BONTERRA_TEST_CHILD"] = "1"  # CLI tests already run inside pytest.
+    env["ASSISTANCE_TEST_CHILD"] = "1"  # CLI tests already run inside pytest.
     if staff is not None:
         env["STAFF"] = staff
     return subprocess.run(
         [sys.executable, str(ROOT / script), *args]
         if script == "demo.py"
-        else [sys.executable, "-m", "bonterra." + Path(script).stem, *args],
+        else [sys.executable, "-m", "assistance." + Path(script).stem, *args],
         check=False,
         cwd=ROOT,
         env=env,

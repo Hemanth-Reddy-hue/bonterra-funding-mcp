@@ -4,7 +4,7 @@ A local Python MCP server for nonprofit staff. [Initial specification and plan](
 
 ## Layout
 
-- `demo.py` launches the application. `bonterra/` contains the console, setup checks, server and ledger.
+- `demo.py` launches the application. `assistance/` contains the console, setup checks, server and ledger.
 - `config/requirements.txt` pins dependencies. `tests/` holds the automated suite.
 - `docs/` contains this guide and the specification. The default database lives in `data/funding.sqlite3` and stays local.
 
@@ -18,7 +18,7 @@ The first run creates or reuses the project .venv, installs missing or mismatche
 
 Later starts check package versions and reuse a successful verification until Python, project code, tests or requirements change. Use `python demo.py --verify` to force verification or `.venv\Scripts\python -m pytest -q` for tests alone.
 
-The launcher creates the default sample database only when missing. To intentionally replace exercise data, stop all clients and run `.venv\Scripts\python -m bonterra.funding reset`. If FUND_DB is set, initialize that dedicated database explicitly before launch.
+The launcher creates the default sample database only when missing. To intentionally replace exercise data, stop all clients and run `.venv\Scripts\python -m assistance.funding reset`. If FUND_DB is set, initialize that dedicated database explicitly before launch.
 
 ### Using the terminal
 
@@ -38,10 +38,10 @@ To start one stdio server for an MCP client, use the following command. It waits
 
 ```powershell
 $env:STAFF = "bridge_case"
-.venv\Scripts\python -m bonterra.server
+.venv\Scripts\python -m assistance.server
 ```
 
-Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case, haven_manager, haven_finance. Each organization has five participants and separate Rent, Medical, Transportation, Utilities and Emergency budgets. Run `.venv\Scripts\python -m bonterra.funding seed-funds` to upgrade an existing database without clearing requests. The dashboard total combines balances for reporting only. A request can use just one fund. To add missing participants to an existing exercise database without clearing requests, run `.venv\Scripts\python -m bonterra.funding seed-participants`. The launcher and database must be trusted. Anyone who controls them can impersonate staff.
+Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case, haven_manager, haven_finance. Each organization has five participants and separate Rent, Medical, Transportation, Utilities and Emergency budgets. Run `.venv\Scripts\python -m assistance.funding seed-funds` to upgrade an existing database without clearing requests. The dashboard total combines balances for reporting only. A request can use just one fund. To add missing participants to an existing exercise database without clearing requests, run `.venv\Scripts\python -m assistance.funding seed-participants`. The launcher and database must be trusted. Anyone who controls them can impersonate staff.
 
 ## Verification map
 

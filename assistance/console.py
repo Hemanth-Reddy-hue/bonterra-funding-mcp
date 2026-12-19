@@ -6,7 +6,7 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from bonterra import DEFAULT_DB, ROOT
+from assistance import DEFAULT_DB, ROOT
 
 
 @asynccontextmanager
@@ -16,7 +16,7 @@ async def client(role, org="bridge"):
 
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "bonterra.server"],
+        args=["-m", "assistance.server"],
         cwd=str(ROOT),
         env={
             "STAFF": org + "_" + role,
