@@ -1,6 +1,6 @@
 import pytest
 
-import funding
+from bonterra import funding
 
 
 @pytest.fixture(autouse=True)

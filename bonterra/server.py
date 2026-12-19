@@ -10,7 +10,7 @@ from mcp.server.stdio import stdio_server
 from mcp.types import Tool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-import funding
+from bonterra import funding
 
 ID = Annotated[int, Field(gt=0, le=2**63 - 1)]
 Cents = Annotated[int, Field(gt=0, le=999999999999)]

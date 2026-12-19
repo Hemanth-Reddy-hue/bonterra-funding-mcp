@@ -10,10 +10,11 @@ import xml.etree.ElementTree as ET
 from importlib import metadata
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+from bonterra import ROOT
+
 ENV = ROOT / ".venv"
 PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-PINS = ROOT / "requirements.txt"
+PINS = ROOT / "config" / "requirements.txt"
 STAMP = ENV / ".demo-verified"
 
 
@@ -55,8 +56,11 @@ def missing_pins():
 
 def fingerprint():
     digest = hashlib.sha256(sys.version.encode())
-    for path in [PINS, *sorted(ROOT.glob("*.py"))]:
-        digest.update(path.name.encode())
+    paths = [PINS, ROOT / "demo.py"]
+    for directory in ("bonterra", "tests"):
+        paths.extend(sorted((ROOT / directory).rglob("*.py")))
+    for path in paths:
+        digest.update(path.relative_to(ROOT).as_posix().encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -70,6 +74,7 @@ def verify():
                 sys.executable,
                 "-m",
                 "pytest",
+                "tests",
                 "-q",
                 "--tb=short",
                 "--junitxml",
@@ -110,7 +115,9 @@ def setup(force=False):
         return
     STAMP.unlink(missing_ok=True)
     if missing:
-        print("Installing pinned dependencies from requirements.txt...", flush=True)
+        print(
+            "Installing pinned dependencies from config/requirements.txt...", flush=True
+        )
         subprocess.run(
             [
                 sys.executable,
@@ -137,11 +144,12 @@ def setup(force=False):
 
 def initialize_default_database():
     """Publish a complete first-run database without replacing an existing file."""
-    import funding
+    from bonterra import funding
 
     if funding.DB.exists() or "FUND_DB" in os.environ:
         return
-    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+    funding.DB.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=funding.DB.parent) as tmp:
         fresh = Path(tmp) / "funding.sqlite3"
         funding.reset(fresh)
         try:

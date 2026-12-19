@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-import demo
-import funding
-from server import execute
+from bonterra import console as demo
+from bonterra import funding
+from bonterra.server import execute
 
-ROOT = Path(__file__).parent.resolve()
+ROOT = Path(__file__).resolve().parent.parent
 APPROVE, REJECT, PAY = "approve_request", "reject_request", "record_payment"
 ROLES = ("case", "manager", "finance")
 ORG = {"bridge": 1, "haven": 2}
@@ -192,9 +192,11 @@ def cli(script, *args, staff=None, stdin=""):
     if staff is not None:
         env["STAFF"] = staff
     return subprocess.run(
-        [sys.executable, str(ROOT / script), *args],
+        [sys.executable, str(ROOT / script), *args]
+        if script == "demo.py"
+        else [sys.executable, "-m", "bonterra." + Path(script).stem, *args],
         check=False,
-        cwd=funding.DB.parent,
+        cwd=ROOT,
         env=env,
         input=stdin,
         text=True,

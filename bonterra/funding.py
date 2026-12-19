@@ -3,7 +3,9 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DB = Path(os.getenv("FUND_DB", "funding.sqlite3")).resolve()
+from bonterra import DEFAULT_DB
+
+DB = Path(os.getenv("FUND_DB", DEFAULT_DB)).resolve()
 ROLES = {"Approved": "manager", "Rejected": "manager", "Paid": "finance"}
 
 
@@ -46,6 +48,7 @@ def seed_funds(db):
 
 
 def reset(path=None):
+    (path or DB).parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path or DB)) as db, db:
         db.executescript("""
         PRAGMA foreign_keys=ON;
