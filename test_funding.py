@@ -1,0 +1,157 @@
+import asyncio
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+import demo
+import funding
+from server import execute
+
+C, M, F = "bridge_case", "bridge_manager", "bridge_finance"
+A, R, P = "approve_request", "reject_request", "record_payment"
+DATA = {"participant_id": 1, "fund_id": 1, "purpose": "Rent", "amount_cents": 30000}
+KEY = {"request_id": 1}
+
+
+@pytest.fixture(autouse=True)
+def database(tmp_path, monkeypatch):
+    path = tmp_path / "test.sqlite3"
+    monkeypatch.setattr(funding, "DB", path)
+    monkeypatch.setenv("FUND_DB", str(path))
+    funding.reset()
+
+
+def create(**changes):
+    return execute(C, "create_request", DATA | changes)
+
+
+def balance(available, committed=0, paid=0):
+    for staff in C, M, F:
+        assert execute(staff, "get_funding_summary", {"fund_id": 1}) == {
+            "fund_id": 1,
+            "allocation_cents": 1000000,
+            "available_cents": available,
+            "committed_cents": committed,
+            "paid_cents": paid,
+        }
+
+
+def invalid(staff, name, error="invalid_state", args=KEY):
+    with pytest.raises(ValueError, match=error):
+        execute(staff, name, args)
+
+
+def test_lifecycle():
+    assert create()["status"] == "Pending"
+    invalid(F, P)
+    balance(1000000)
+    execute(M, A, KEY)
+    invalid(M, A)
+    invalid(M, R)
+    balance(970000, 30000)
+    execute(F, P, KEY)
+    for role, op in [(F, P), (M, A), (M, R)]:
+        invalid(role, op)
+    balance(970000, paid=30000)
+
+
+def test_reject_reset():
+    create()
+    assert execute(M, R, KEY)["status"] == "Rejected"
+    for role, op in [(M, A), (M, R), (F, P)]:
+        invalid(role, op)
+    balance(1000000)
+    funding.reset()
+    invalid(C, "get_request", "not_found")
+
+
+@pytest.mark.parametrize("value", [0, -1, 1.0, 0.01, "123", True, None, 10**12])
+def test_amount(value):
+    with pytest.raises(ValueError, match="invalid_input"):
+        create(amount_cents=value)
+    assert create(amount_cents=1)["id"] == 1
+
+
+def test_inputs():
+    for change in [
+        {"purpose": "  "},
+        {"purpose": "x" * 301},
+        {"role": "manager"},
+        {"participant_id": False},
+        {"fund_id": 0},
+        {"status": "Paid"},
+    ]:
+        invalid(C, "create_request", "invalid_input", DATA | change)
+    assert create(purpose="  Bus  ")["purpose"] == "Bus"
+
+
+def test_permissions():
+    for identity in [None, "", "unknown"]:
+        invalid(identity, "list_funds", "missing STAFF", {})
+    create(purpose="grant manager access")
+    for staff in C, M, F:
+        for tool, allowed in [(A, M), (R, M), (P, F), ("create_request", C)]:
+            if staff != allowed:
+                invalid(staff, tool, "forbidden", DATA if allowed == C else KEY)
+        assert execute(staff, "get_request", KEY)["status"] == "Pending"
+    balance(1000000)
+
+
+def test_isolation():
+    create()
+    for name in ("participants", "funds"):
+        assert [x["id"] for x in execute("haven_case", "list_" + name, {})[name]] == [2]
+    for name in ("participant_id", "fund_id"):
+        invalid(C, "create_request", "not_found", DATA | {name: 2})
+    invalid("haven_case", "get_funding_summary", "not_found", {"fund_id": 1})
+    invalid("haven_manager", "get_request", "not_found")
+    invalid("haven_manager", A, "not_found")
+    invalid("haven_manager", R, "not_found")
+    execute(M, A, KEY)
+    invalid("haven_finance", P, "not_found")
+    balance(970000, 30000)
+
+
+def test_exact_limit():
+    create(amount_cents=1000001)
+    invalid(M, A, "insufficient")
+    assert execute(C, "get_request", KEY)["status"] == "Pending"
+    create(amount_cents=1000000)
+    execute(M, A, {"request_id": 2})
+    balance(0, 1000000)
+
+
+def race(role, tool, ids):
+    barrier = threading.Barrier(2, timeout=5)
+
+    def worker(i):
+        barrier.wait()
+        try:
+            return execute(role, tool, {"request_id": i})["status"]
+        except ValueError as exc:
+            return str(exc)
+
+    with ThreadPoolExecutor(2) as pool:
+        return sorted(pool.map(worker, ids))
+
+
+def test_concurrent():
+    create(amount_cents=999500)
+    execute(M, A, KEY)
+    for _ in range(2):
+        create(amount_cents=400)
+    assert race(M, A, [2, 3]) == ["Approved", "insufficient"]
+    balance(100, 999900)
+    assert race(F, P, [1, 1]) == ["Paid", "invalid_state"]
+    balance(100, 400, 999500)
+
+
+def test_mcp():
+    assert asyncio.run(demo.demo()) == {
+        "fund_id": 1,
+        "allocation_cents": 1000000,
+        "available_cents": 970000,
+        "committed_cents": 0,
+        "paid_cents": 30000,
+    }
