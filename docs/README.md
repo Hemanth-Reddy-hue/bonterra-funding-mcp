@@ -2,11 +2,33 @@
 
 A local Python MCP server for nonprofit staff. [Initial specification and plan](SPEC.md) were saved in ef60146 before coding. See the R7 revision for request discovery.
 
-## Layout
+## Repository guide
 
-- `demo.py` launches the application. `assistance/` contains the console, setup checks, server and ledger.
-- `config/requirements.txt` pins dependencies. `tests/` holds the automated suite.
-- `docs/` contains this guide and the specification. The default database lives in `data/funding.sqlite3` and stays local.
+Start with [SPEC.md](SPEC.md) for the business rules and acceptance criteria. Run [demo.py](../demo.py) from the repository root to try the workflow.
+
+| Path | What to review |
+|---|---|
+| [demo.py](../demo.py) | Entry point for interactive sign-in, the automated walkthrough and forced verification. |
+| [assistance/__init__.py](../assistance/__init__.py) | Project root and default database paths. |
+| [assistance/bootstrap.py](../assistance/bootstrap.py) | Virtual environment setup, dependency checks, test results and first-run database creation. |
+| [assistance/console.py](../assistance/console.py) | MCP client, staff sessions, request queues, funding dashboard and tool explorer. |
+| [assistance/server.py](../assistance/server.py) | MCP tool definitions, input and output schemas, role-specific discovery and dispatch. |
+| [assistance/funding.py](../assistance/funding.py) | SQLite schema, sample data, nonprofit boundaries, role enforcement and financial transactions. |
+| [config/requirements.txt](../config/requirements.txt) | Pinned application and test dependencies. |
+| [tests/conftest.py](../tests/conftest.py) | Temporary database setup that isolates each test from saved demo records. |
+| [tests/test_bootstrap.py](../tests/test_bootstrap.py) | Startup checks, verification caching and database preservation. |
+| [tests/test_funding.py](../tests/test_funding.py) | Business rules, permissions, interactive sessions and MCP workflows. |
+| [tests/test_contract.py](../tests/test_contract.py) | State and role combinations, schema validation, rollback and competing server processes. |
+| [docs/](./) | This README and the [implementation specification](SPEC.md), including revisions. |
+
+The launcher creates `.venv/` and `data/funding.sqlite3` locally. The submission ZIP, when built, lives in `dist/`. These files are excluded from Git.
+
+### Trace an approval (R3)
+
+1. In `console.py`, follow `Console.work` to `Console.change` to see how a manager confirms an approval.
+2. In `server.py`, find `approve_request` in `TOOLS`. Follow `execute` to see how the server validates the request ID and opens a transaction.
+3. In `funding.py`, inspect `Ledger.transition` and `Ledger.summary`. The writer lock protects the balance check and status update. Approved requests count as committed until payment.
+4. In `test_contract.py`, see `test_process_races` for two managers competing for the same funds and `test_rollback_after_update` for recovery after a database error.
 
 ## Run from the repository root (PowerShell, Python 3.11)
 
