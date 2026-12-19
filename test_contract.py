@@ -188,6 +188,7 @@ def test_rollback_after_update(action, role, status):
 def cli(script, *args, staff=None, stdin=""):
     env = os.environ.copy()
     env.pop("STAFF", None)
+    env["BONTERRA_TEST_CHILD"] = "1"  # CLI tests already run inside pytest.
     if staff is not None:
         env["STAFF"] = staff
     return subprocess.run(

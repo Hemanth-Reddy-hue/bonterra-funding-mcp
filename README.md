@@ -5,15 +5,15 @@ A local Python MCP server for nonprofit staff. [Initial specification and plan](
 ## Run from the repository root (PowerShell, Python 3.11)
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m pip check
-.venv\Scripts\python funding.py reset
-.venv\Scripts\python -m pytest -q
-.venv\Scripts\python demo.py
+python demo.py
 ```
 
-Reset replaces the exercise tables in funding.sqlite3. Use FUND_DB to select a dedicated file. Stop clients before resetting. Tests use temporary databases.
+The first run creates or reuses the project .venv, installs missing or mismatched pinned dependencies, runs pip check and tests with temporary databases, then opens staff sign-in. Internet access may be needed for installation. A failed or incomplete run stops before sign-in. Correct the reported problem and run the same command again.
+
+Later starts check package versions and reuse a successful verification until Python, project code, tests or requirements change. Use `python demo.py --verify` to force verification or `.venv\Scripts\python -m pytest -q` for tests alone.
+
+The launcher creates the default sample database only when missing. To intentionally replace exercise data, stop all clients and run `.venv\Scripts\python funding.py reset`. If FUND_DB is set, initialize that dedicated database explicitly before launch.
+
 ### Using the terminal
 
 Choose a local demo identity at startup. Each sign-in launches one staff session. Press **s** at home to sign out or **q** to exit. Saved requests persist across restarts.
@@ -46,7 +46,7 @@ Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case,
 | R3 | Ledger.transition and summary | transition_matrix, exact_limit, concurrent, process_races, exact_boundaries_and_fund_separation, independent_funds |
 | R4 | Approved to Paid transition | lifecycle, transition_matrix, process_races |
 | R5 | execute transaction and schemas | rollback_after_update, live_contract, transition_matrix |
-| R6 | reset, connect, main | participant_seed, stdio_and_setup, no_implicit_setup, terminal_recovery, separate_sign_ins, upgrade_funds, nonrent_console |
+| R6 | reset, connect, main | participant_seed, stdio_and_setup, no_implicit_setup, terminal_recovery, separate_sign_ins, upgrade_funds, nonrent_console, test_bootstrap.py |
 | R7 | discover, call, demo client | mcp, live_contract, interactive, explorer, role_discovery |
 
 SQLite acquires the writer lock before checking status and funds. Synchronized threads and separate MCP processes compete for 500 cents with two 400-cent approvals. Exactly one succeeds. The process test also races duplicate approvals, approval against rejection and duplicate payments. The rollback test forces a database error after each type of update and compares the complete database before and after.
@@ -74,3 +74,5 @@ The original implementation session took about 5.5 minutes. The earlier walkthro
 During initial development a lint change removed SQLite Row.keys(), breaking 16 tests. Converting the row to a dictionary fixed the lookup. The verification run below includes the regression checks.
 
 Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. After the sign-in change, 125 tests passed in 34.62 seconds and the separate-launch handoff test passed in 7.82 seconds (126 total), including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. After adding read-only history checks for each role, 129 tests passed in 47.40 seconds. With five funds per nonprofit, 133 tests passed in 51.55 seconds. No suite checks were skipped. Other operating systems and production integrations were not tested.
+
+Launcher verification passed 136/136 tests in both a fresh installation and the existing environment. Repeat launches skipped testing. A deliberate failure in a temporary copy blocked sign-in and cleared the success marker.

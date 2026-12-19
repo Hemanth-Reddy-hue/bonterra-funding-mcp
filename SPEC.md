@@ -53,3 +53,7 @@ To make handoffs explicit, interactive sign-in selects one trusted fixture per s
 ## R3 and R6 revision | Multiple funding sources
 
 Seed five independently budgeted funds per nonprofit to exercise fund selection and isolation. Preserve existing rent IDs and balances. Dashboard totals are informational. Approval checks only the selected fund. A purpose describes the expense and the manager reviews its suitability.
+
+## R6 revision | One-command demo launch
+
+The local demo launcher checks the project environment and verifies the suite before opening sign-in. Cache only complete success. To support a fresh checkout, initialize missing default sample data once via the launcher. The MCP server still never seeds or resets at startup. Existing databases and custom paths require explicit setup or reset.

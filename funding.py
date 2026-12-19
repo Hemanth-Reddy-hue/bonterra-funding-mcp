@@ -45,8 +45,8 @@ def seed_funds(db):
     )
 
 
-def reset():
-    with closing(sqlite3.connect(DB)) as db, db:
+def reset(path=None):
+    with closing(sqlite3.connect(path or DB)) as db, db:
         db.executescript("""
         PRAGMA foreign_keys=ON;
         BEGIN IMMEDIATE;

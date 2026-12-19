@@ -4,16 +4,17 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
-
 
 @asynccontextmanager
 async def client(role, org="bridge"):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
     params = StdioServerParameters(
         command=sys.executable,
         args=[str(Path(__file__).with_name("server.py"))],
@@ -458,7 +459,24 @@ if __name__ == "__main__":
         "--auto", action="store_true", help="Run the scripted $300 example"
     )
     modes.add_argument("--org", choices=["bridge", "haven"], default="bridge")
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Rerun setup checks and the full test suite before opening the demo",
+    )
     args = parser.parse_args()
+    if not os.environ.get("BONTERRA_TEST_CHILD"):
+        import bootstrap
+
+        try:
+            if "FUND_DB" not in os.environ:
+                os.chdir(bootstrap.ROOT)
+            bootstrap.setup(args.verify)
+            bootstrap.initialize_default_database()
+        except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+            parser.exit(1, f"Setup stopped: {exc}\n")
+        except KeyboardInterrupt:
+            parser.exit(130, "Setup cancelled.\n")
     if not Path(os.getenv("FUND_DB", "funding.sqlite3")).is_file():
         parser.error("Database missing. Run python funding.py reset to initialize it.")
     try:
