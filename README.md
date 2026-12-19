@@ -33,17 +33,17 @@ Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case,
 
 ## Verification map
 
-| Requirement | Implementation | Tests in test_funding.py (test_ prefix) |
+| ID | Implementation | Tests in test_funding.py and test_contract.py (omit test_ prefix) |
 |---|---|---|
-| R1 | funding.identity, Ledger.lookup and role checks | permissions, isolation |
-| R2 | server.NewRequest, Ledger.create | inputs, amount, lifecycle |
-| R3 | Ledger.transition, summary | exact_limit, reject_reset, concurrent |
-| R4 | Ledger.transition, summary | lifecycle, concurrent |
-| R5 | server.execute transaction context | lifecycle, reject_reset, inputs |
-| R6 | funding.reset, connect, server.main | reject_reset, mcp, interactive, explorer |
-| R7 | server.TOOLS, discover, call, demo.py | mcp, interactive, explorer |
+| R1 | identity, role checks, tenant queries | permissions, isolation, role_discovery, read_scope, startup_rejects_identity |
+| R2 | NewRequest, Ledger.create | amount, inputs, missing_field, invalid_ids, live_contract |
+| R3 | Ledger.transition and summary | transition_matrix, exact_limit, concurrent, process_races, exact_boundaries_and_fund_separation |
+| R4 | Approved to Paid transition | lifecycle, transition_matrix, process_races |
+| R5 | execute transaction and schemas | rollback_after_update, live_contract, transition_matrix |
+| R6 | reset, connect, main | participant_seed, stdio_and_setup, no_implicit_setup, terminal_recovery |
+| R7 | discover, call, demo client | mcp, live_contract, interactive, explorer, role_discovery |
 
-Two synchronized workers open independent database connections. SQLite serializes writers before the status and balance reads. The first approval commits before the next can check funds. The test expects exactly one of two 400-cent requests to succeed with 500 cents left. It also races two payments on one approval and checks the totals.
+SQLite acquires the writer lock before checking status and funds. Synchronized threads and separate MCP processes compete for 500 cents with two 400-cent approvals. Exactly one succeeds. The process test also races duplicate approvals, approval against rejection and duplicate payments. The rollback test forces a database error after each type of update and compares the complete database before and after.
 
 ## How I used Codex
 
@@ -63,6 +63,8 @@ stateDiagram-v2
 
 Local simulated USD only. No OAuth runtime or remote transport. A create retry can submit a second request. Next priorities are business agreement on submission keys and audit retention, followed by integration with the production identity provider described in the specification.
 
-Verification on Windows with Python 3.11.0 took place during approximately 5.5 minutes of implementation-session work including specification, AI interaction and testing. The earlier assignment walkthrough was untimed, so total active time is unknown.
+The original implementation session took about 5.5 minutes. The earlier walkthrough and later revisions were not fully timed. Total active time is unknown.
 
-The initial 16 tests passed. A lint rewrite then removed SQLite Row.keys(), causing all 16 to fail in a clean environment. The traceback showed iteration returned values. Converting the row to a dictionary before dropping org corrected the lookup. Final clean-environment run passed 16/16 in 6.11 seconds. Ruff and pip check passed. Unknown STAFF exited 1. The standalone demo matched the expected balance. Other operating systems were not tested. After adding interactive mode, 18/18 tests passed, including both organizations and the approve/pay and reject paths. With request discovery and isolation checks, 19/19 passed. The suite passed 22/22 after adding role-specific MCP discovery and repeatable participant seeding (test_role_discovery and test_participant_seed).
+During initial development a lint change removed SQLite Row.keys(), breaking 16 tests. Converting the row to a dictionary fixed the lookup. The verification run below includes the regression checks.
+
+Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. All 125 tests passed in 34.36 seconds, including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. No suite checks were skipped. Other operating systems and production integrations were not tested.

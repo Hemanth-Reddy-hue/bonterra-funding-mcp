@@ -14,14 +14,6 @@ DATA = {"participant_id": 1, "fund_id": 1, "purpose": "Rent", "amount_cents": 30
 KEY = {"request_id": 1}
 
 
-@pytest.fixture(autouse=True)
-def database(tmp_path, monkeypatch):
-    path = tmp_path / "test.sqlite3"
-    monkeypatch.setattr(funding, "DB", path)
-    monkeypatch.setenv("FUND_DB", str(path))
-    funding.reset()
-
-
 def create(**changes):
     return execute(C, "create_request", DATA | changes)
 
