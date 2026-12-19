@@ -24,7 +24,7 @@ Choose a local demo identity at startup. Each sign-in launches one staff session
 | 2 Program manager | Pick a pending request ID. Use a to approve or r to reject, then confirm. |
 | 3 Finance staff | Pick an approved request ID and use p to record a simulated full payment, then confirm. |
 
-All roles can use **2** for read-only history, **3** to refresh and **4** for the current role's MCP tools. Enter accepts a single displayed ID. Use **b** to go back and **h** for help. Add `--org haven` for Harbor Haven.
+All roles can use **2** to list all requests with labeled fields and return directly to the menu, **3** to refresh and **4** for the current role's MCP tools. Enter accepts a single displayed ID. Use **b** to go back and **h** for help. Add `--org haven` for Harbor Haven.
 
 For the reproducible walkthrough run `.venv\Scripts\python demo.py --auto`. Each automated demo creates a new $300 request, so reset first to reproduce the original balance. The demo discovers tools, checks denial of a forged role, then starts separate case worker, manager and finance sessions. After a fresh reset expect Paid, 970000 available, 30000 paid and 0 committed in cents.
 
@@ -73,4 +73,4 @@ The original implementation session took about 5.5 minutes. The earlier walkthro
 
 During initial development a lint change removed SQLite Row.keys(), breaking 16 tests. Converting the row to a dictionary fixed the lookup. The verification run below includes the regression checks.
 
-Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. After the sign-in change, 125 tests passed in 34.62 seconds and the separate-launch handoff test passed in 7.82 seconds (126 total), including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. No suite checks were skipped. Other operating systems and production integrations were not tested.
+Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. After the sign-in change, 125 tests passed in 34.62 seconds and the separate-launch handoff test passed in 7.82 seconds (126 total), including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. After adding read-only history checks for each role, 129 tests passed in 47.40 seconds. No suite checks were skipped. Other operating systems and production integrations were not tested.

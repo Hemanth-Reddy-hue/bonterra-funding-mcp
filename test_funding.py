@@ -181,9 +181,9 @@ def test_interactive(org, action, status, monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "No requests yet" in output
     assert f"Participant ID {key}" in output and f"Fund ID {key}" in output
-    assert "Request ID 1 | Pending" in output
-    assert f"Request #1 | {status} | $12.05" in output
-    assert ("Available $9,987.95" if action == "a" else "Rejected | $12.05") in output
+    assert "Request ID: 1   Status: Pending" in output
+    assert f"Request ID: 1   Status: {status}   Amount: $12.05" in output
+    assert ("Available $9,987.95" if action == "a" else "Rejected   Amount: $12.05") in output
     assert execute(org + "_case", "get_request", KEY)["status"] == status
 
 

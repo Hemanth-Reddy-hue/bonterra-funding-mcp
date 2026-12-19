@@ -149,8 +149,9 @@ GUIDE = """
 
 def request_label(row, people, funds):
     return (
-        f"{row['status']} | {money(row['amount_cents'])} | "
-        f"{people[row['participant_id']]} | {funds[row['fund_id']]} | {row['purpose']!a}"
+        f"Status: {row['status']}   Amount: {money(row['amount_cents'])}\n"
+        f"  Participant: {people[row['participant_id']]}   Fund: {funds[row['fund_id']]}\n"
+        f"  Purpose: {row['purpose']!a}"
     )
 
 
@@ -227,7 +228,9 @@ class Console:
         return await self.call(tool, request_id=row["id"])
 
     def show(self, row):
-        print(f"\nRequest #{row['id']} | {request_label(row, self.people, self.funds)}")
+        print(
+            f"\nRequest ID: {row['id']}   {request_label(row, self.people, self.funds)}"
+        )
 
     async def work(self, queue):
         if self.role == "case":
@@ -340,23 +343,27 @@ class Console:
                     else "Nothing waiting."
                 )
             for row in queue:
-                print(
-                    f"  Request ID {row['id']} | {request_label(row, self.people, self.funds)}"
-                )
+                self.show(row)
             try:
-                choice = ask(
-                    f"\n1  {action}\n2  View all requests (read only)\n"
-                    "3  Refresh\n4  MCP tool explorer\n"
-                    "s  Sign out   h  Help   q  Exit\nChoose an option: ",
-                    set("1234sh"),
-                )
+                while True:
+                    choice = ask(
+                        f"\n1  {action}\n2  View all requests (read only)\n"
+                        "3  Refresh\n4  MCP tool explorer\n"
+                        "s  Sign out   h  Help   q  Exit\nChoose an option: ",
+                        set("1234sh"),
+                    )
+                    if choice != "2":
+                        break
+                    history = await self.records("requests")
+                    print(f"\nAll requests ({len(history)}) - newest first")
+                    if not history:
+                        print("No requests yet.")
+                    for row in history:
+                        self.show(row)
                 if choice == "s":
                     return
                 if choice == "1":
                     await self.work(queue)
-                elif choice == "2":
-                    rid = await self.choose_request()
-                    self.show(await self.call("get_request", request_id=rid))
                 elif choice == "4":
                     await self.explore()
                 elif choice == "h":

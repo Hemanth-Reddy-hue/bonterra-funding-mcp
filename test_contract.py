@@ -455,3 +455,30 @@ def test_separate_sign_ins():
     finance = launch(["3", "1", "1", "p", "y"])
     assert "Awaiting payment (1)" in finance and "Awaiting payment (0)" in finance
     assert execute("bridge_case", "get_request", KEY)["status"] == "Paid"
+
+
+@pytest.mark.parametrize("role", ["1", "2", "3"])
+def test_read_only_history(role):
+    prepare("bridge", "Paid")
+    execute(
+        "bridge_case",
+        "create_request",
+        dict(data(cents=90000), participant_id=3, purpose="Movie ticket"),
+    )
+    before = snapshot()
+    result = cli("demo.py", stdin=f"{role}\n2\nq\n")
+    assert result.returncode == 0, result.stderr
+    history = result.stdout.split("All requests (2) - newest first")[-1]
+    assert history.index("Request ID: 2") < history.index("Request ID: 1")
+    for label in (
+        "Status: Pending",
+        "Amount: $900.00",
+        "Participant: Maya Patel",
+        "Fund: Rent",
+        "Purpose: 'Movie ticket'",
+        "Status: Paid",
+    ):
+        assert label in history
+    assert history.count("Request ID") == 2
+    assert history.count("Choose an option:") == 1
+    assert snapshot() == before
