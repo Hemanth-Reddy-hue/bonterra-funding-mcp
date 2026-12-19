@@ -165,7 +165,6 @@ def test_interactive(org, action, status, monkeypatch, capsys):
     responses = iter(
         [
             "2",
-            "999",
             "1",
             "9",
             key,
@@ -186,7 +185,18 @@ def test_interactive(org, action, status, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _: next(responses))
     asyncio.run(demo.interactive(org))
     output = capsys.readouterr().out
-    assert "not_found" in output
+    assert "No requests yet" in output
+    assert f"Participant ID {key}" in output and f"Fund ID {key}" in output
+    assert "Request ID 1 | Pending" in output
     assert f"Request #1 | {status} | $12.05" in output
     assert ("Available $9,987.95" if action == "a" else "Rejected | $12.05") in output
     assert execute(org + "_case", "get_request", KEY)["status"] == status
+
+
+def test_request_listing():
+    create()
+    create()
+    for role in C, M, F:
+        rows = execute(role, "list_requests", {})["requests"]
+        assert [row["id"] for row in rows] == [2, 1]
+    assert execute("haven_case", "list_requests", {}) == {"requests": []}

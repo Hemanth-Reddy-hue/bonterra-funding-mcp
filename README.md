@@ -1,6 +1,6 @@
 # Community Bridge emergency assistance
 
-A local Python MCP server for nonprofit staff. [Initial specification and plan](SPEC.md) were saved in ef60146 before coding. No material contract changes.
+A local Python MCP server for nonprofit staff. [Initial specification and plan](SPEC.md) were saved in ef60146 before coding. See the R7 revision for request discovery.
 
 ## Run from the repository root (PowerShell, Python 3.11)
 
@@ -13,7 +13,7 @@ python -m venv .venv
 .venv\Scripts\python demo.py
 ```
 
-Reset replaces the exercise tables in funding.sqlite3. Use FUND_DB to select a dedicated file. Stop clients before resetting. Tests use temporary databases. The interactive demo shows participants and live balances. Choose 1 to submit a request in dollars, 2 to reopen a saved request by ID, or 3 to refresh. Use a or r for the manager decision and p to record a simulated payment. Each action uses the corresponding staff fixture. Use b to leave a decision for later or q to exit. Submitted changes persist. Run `python demo.py --org haven` inside the virtual environment for Harbor Haven.
+Reset replaces the exercise tables in funding.sqlite3. Use FUND_DB to select a dedicated file. Stop clients before resetting. Tests use temporary databases. The interactive demo explains the staff roles and shows labeled participant, fund and saved request IDs alongside live balances. Choose 1 to submit a request in dollars, 2 to reopen a saved request by ID, or 3 to refresh. Use a or r for the manager decision and p to record a simulated payment. Each action uses the corresponding staff fixture. Use b to leave a decision for later or q to exit. Submitted changes persist. Run `python demo.py --org haven` inside the virtual environment for Harbor Haven.
 
 For the reproducible walkthrough run `.venv\Scripts\python demo.py --auto`. Each automated demo creates a new $300 request, so reset first to reproduce the original balance. The demo discovers tools, checks denial of a forged role, then starts separate case worker, manager and finance sessions. After a fresh reset expect Paid, 970000 available, 30000 paid and 0 committed in cents.
 
@@ -60,4 +60,4 @@ Local simulated USD only. No OAuth runtime or remote transport. A create retry c
 
 Verification on Windows with Python 3.11.0 took place during approximately 5.5 minutes of implementation-session work including specification, AI interaction and testing. The earlier assignment walkthrough was untimed, so total active time is unknown.
 
-The initial 16 tests passed. A lint rewrite then removed SQLite Row.keys(), causing all 16 to fail in a clean environment. The traceback showed iteration returned values. Converting the row to a dictionary before dropping org corrected the lookup. Final clean-environment run passed 16/16 in 6.11 seconds. Ruff and pip check passed. Unknown STAFF exited 1. The standalone demo matched the expected balance. Other operating systems were not tested. After adding interactive mode, 18/18 tests passed, including both organizations and the approve/pay and reject paths.
+The initial 16 tests passed. A lint rewrite then removed SQLite Row.keys(), causing all 16 to fail in a clean environment. The traceback showed iteration returned values. Converting the row to a dictionary before dropping org corrected the lookup. Final clean-environment run passed 16/16 in 6.11 seconds. Ruff and pip check passed. Unknown STAFF exited 1. The standalone demo matched the expected balance. Other operating systems were not tested. After adding interactive mode, 18/18 tests passed, including both organizations and the approve/pay and reject paths. With request discovery and isolation checks, 19/19 passed.

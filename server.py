@@ -65,8 +65,18 @@ class Summary(FundKey):
     available_cents: int
 
 
+class Requests(Schema):
+    requests: list[Request]
+
+
 L = funding.Ledger
 TOOLS = {
+    "list_requests": (
+        "List this nonprofit's requests, newest first.",
+        Schema,
+        Requests,
+        L.requests,
+    ),
     "list_participants": (
         "List local participants.",
         Schema,

@@ -37,3 +37,7 @@ Request = {id,participant_id,fund_id,purpose,amount_cents,status}. Tool failures
 ## HTTP production design
 
 Follow [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization). Publish protected resource metadata pointing to the existing OAuth provider. Require TLS and bearer access tokens. Validate signature via trusted issuer keys with allowed algorithms, issuer, resource audience, expiry and validity window. Map issuer and subject to active server-side memberships, verify selected nonprofit and intersect token scopes with role permissions on each call. Reject invalid tokens and never forward them.
+
+## R7 revision | Request discovery
+
+Staff need visible request IDs to resume work. Add read-only list_requests with no arguments returning {requests: Request[]} for the caller's nonprofit, newest ID first. Show an empty list for a new nonprofit. Verify Ledger.requests with test_request_listing and test_interactive.

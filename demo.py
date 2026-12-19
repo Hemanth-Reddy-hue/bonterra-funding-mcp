@@ -38,7 +38,9 @@ async def demo():
     async with client("case") as case:
         tools = (await case.list_tools()).tools
         print("Discovered", [t.name for t in tools])
-        assert len(tools) == 8 and all(t.outputSchema for t in tools)
+        assert "list_requests" in {t.name for t in tools} and all(
+            t.outputSchema for t in tools
+        )
         person = (await invoke(case, "list_participants"))["participants"][0]
         fund = (await invoke(case, "list_funds"))["funds"][0]
         data = {
@@ -101,7 +103,20 @@ async def dashboard(case, fund_id):
 
 async def interactive(org):
     print("Community Bridge" if org == "bridge" else "Harbor Haven")
-    print("Local MCP demo | Enter q at any prompt to exit")
+    print("""Emergency assistance | Local MCP demo
+
+How it works
+  1. As a case worker, choose a participant (who needs help) and a fund
+     (where the money comes from). Enter a purpose and a USD amount.
+  2. As a manager, approve to reserve money or reject to leave it available.
+  3. As finance staff, record a simulated payment for the full approved amount.
+     The demo switches roles automatically. Paid and rejected requests are final.
+
+Allocation = total budget   Committed = reserved for approved requests
+Paid = already paid         Available = allocation minus committed and paid
+
+Type a menu option and press Enter. Use the labeled IDs below when prompted.
+Enter b at a decision to return to the menu or q at any prompt to exit.""")
     async with client("case", org) as case:
         await case.list_tools()
         people = (await invoke(case, "list_participants", quiet=True))["participants"]
@@ -112,12 +127,23 @@ async def interactive(org):
             try:
                 print("\nParticipants")
                 for pid, name in names.items():
-                    print(f"  [{pid}] {name}")
+                    print(f"  Participant ID {pid} | {name}")
                 for fid, name in sources.items():
-                    print(f"\nFund [{fid}] {name}")
+                    print(f"\nFund ID {fid} | {name}")
                     await dashboard(case, fid)
+                rows = (await invoke(case, "list_requests", quiet=True))["requests"]
+                print("\nSaved requests (newest first)")
+                if not rows:
+                    print("  No requests yet. Choose 1 to create your first request.")
+                for item in rows:
+                    print(
+                        f"  Request ID {item['id']} | {item['status']} | "
+                        f"{names[item['participant_id']]} | {sources[item['fund_id']]} | "
+                        f"{money(item['amount_cents'])} | {item['purpose']!a}"
+                    )
                 choice = ask(
-                    "\n1 New request   2 Open request by ID   3 Refresh   q Exit\n> ",
+                    "\n1  Create a new assistance request\n2  View or continue a saved request\n"
+                    "3  Refresh balances and requests\nq  Exit\nChoose an option: ",
                     {"1", "2", "3"},
                 )
                 if choice == "3":
@@ -125,7 +151,7 @@ async def interactive(org):
                 if choice == "1":
                     pid = int(ask("Participant ID: ", set(map(str, names))))
                     fid = int(ask("Fund ID: ", set(map(str, sources))))
-                    purpose = ask("Purpose: ")
+                    purpose = ask("Purpose (e.g. December rent): ")
                     while not 1 <= len(purpose) <= 300:
                         purpose = ask("Enter a purpose of 1-300 characters: ")
                     amount = read_amount()
@@ -144,9 +170,13 @@ async def interactive(org):
                         amount_cents=amount,
                     )
                 else:
-                    raw = ask("Request ID: ")
-                    if not re.fullmatch(r"[1-9][0-9]{0,18}", raw) or int(raw) >= 2**63:
-                        print("Enter a positive request ID.")
+                    if not rows:
+                        continue
+                    raw = ask("Request ID from the saved list (b to go back): ")
+                    if raw.lower() == "b":
+                        continue
+                    if raw not in {str(item["id"]) for item in rows}:
+                        print("Choose a request ID from the saved list.")
                         continue
                     row = await invoke(
                         case, "get_request", quiet=True, request_id=int(raw)

@@ -77,6 +77,13 @@ class Ledger:
         del result["org"]
         return result
 
+    def requests(self):
+        rows = self.db.execute(
+            """SELECT id, participant_id, fund_id, purpose, amount_cents, status
+               FROM requests WHERE org=? ORDER BY id DESC""", (self.org,)
+        )
+        return {"requests": [dict(row) for row in rows]}
+
     def participants(self):
         return {
             "participants": [
