@@ -155,6 +155,7 @@ def test_interactive(org, action, status, monkeypatch, capsys):
     key = "1" if org == "bridge" else "2"
     responses = iter(
         [
+            "1",
             "2",
             "1",
             "999",
@@ -165,13 +166,14 @@ def test_interactive(org, action, status, monkeypatch, capsys):
             "12.345",
             "12.05",
             "y",
-            "b",
+            "s",
             "2",
+            "1",
             "1",
             action,
             "y",
         ]
-        + (["p", "y"] if action == "a" else [])
+        + (["s", "3", "1", "1", "p", "y"] if action == "a" else [])
         + ["q"]
     )
     monkeypatch.setattr("builtins.input", lambda _: next(responses))
@@ -200,11 +202,11 @@ def test_explorer(monkeypatch, capsys):
     tool = {name: str(i) for i, name in enumerate(TOOLS, 1)}
     choices = iter(
         [
+            "1",
             "h",
             "1",
             "b",
             "4",
-            "1",
             tool["list_participants"],
             tool["list_funds"],
             tool["get_funding_summary"],
@@ -220,7 +222,9 @@ def test_explorer(monkeypatch, capsys):
             "",
             tool["approve_request"],
             "b",
+            "s",
             "2",
+            "4",
             tool["create_request"],
             tool["approve_request"],
             "",
@@ -232,7 +236,9 @@ def test_explorer(monkeypatch, capsys):
             "",
             "y",
             "b",
+            "s",
             "3",
+            "4",
             tool["record_payment"],
             "",
             "y",

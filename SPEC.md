@@ -45,3 +45,7 @@ Staff need visible request IDs to resume work. Add read-only list_requests with 
 ## R1 and R6 revision | Role-specific menus and fixtures
 
 Discovery now lists only the selected identity's allowed tools so staff do not start unauthorized forms. Direct calls remain subject to server-side permission checks. Seed five participants per nonprofit for meaningful selection. The seed-participants command adds missing fixture IDs without resetting existing requests.
+
+## R1 and R6 revision | Separate staff sessions
+
+To make handoffs explicit, interactive sign-in selects one trusted fixture per server launch. Submission ends at Pending. Managers see pending decisions and finance sees approved requests. Sign-out closes the session. Only the automated walkthrough changes roles automatically.

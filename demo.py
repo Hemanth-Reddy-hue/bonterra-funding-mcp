@@ -4,7 +4,7 @@ import json
 import os
 import re
 import sys
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
@@ -142,7 +142,7 @@ GUIDE = """
   Finance staff    Record a simulated payment from the reserved money.
 
   Available = total allocation - committed (reserved) - paid.
-  Guided mode switches staff accounts for you. Tool explorer lets you pick one.
+  Use s at home to sign out. Saved requests stay available to the next staff member.
   Type a choice and press Enter.  b Back   q Quit   h Help (home menu)
 """
 
@@ -159,27 +159,19 @@ def show_failure(exc):
 
 
 class Console:
-    def __init__(self, org, stack):
+    def __init__(self, org, role, session):
         self.org = org
-        self.stack = stack
-        self.sessions = {}
+        self.role = role
+        self.session = session
 
-    async def session(self, role):
-        if role not in self.sessions:
-            print(f"Connecting as {ROLES[role]}...")
-            self.sessions[role] = await self.stack.enter_async_context(
-                client(role, self.org)
-            )
-        return self.sessions[role]
+    async def call(self, tool, **args):
+        return await invoke(self.session, tool, quiet=True, **args)
 
-    async def call(self, role, tool, **args):
-        return await invoke(await self.session(role), tool, quiet=True, **args)
+    async def records(self, kind):
+        return (await self.call("list_" + kind))[kind]
 
-    async def records(self, role, kind):
-        return (await self.call(role, "list_" + kind))[kind]
-
-    async def balances(self, role, fid):
-        data = await self.call(role, "get_funding_summary", fund_id=fid)
+    async def balances(self, fid):
+        data = await self.call("get_funding_summary", fund_id=fid)
         print(
             "  "
             + " | ".join(
@@ -189,11 +181,11 @@ class Console:
         )
         return data["available_cents"]
 
-    async def new_request(self, role):
+    async def new_request(self):
         print("\nNew request  /  Choose who needs help and which fund to use.")
         pid = select("Participant", self.people)
         fid = select("Fund", self.funds)
-        available = await self.balances(role, fid)
+        available = await self.balances(fid)
         purpose = ask("What is the assistance for? (e.g. December rent): ")
         while not 1 <= len(purpose) <= 300:
             purpose = ask("Enter a purpose of 1-300 characters: ")
@@ -209,7 +201,6 @@ class Console:
             print("Cancelled. No request created.")
             raise Back
         return await self.call(
-            role,
             "create_request",
             participant_id=pid,
             fund_id=fid,
@@ -217,8 +208,8 @@ class Console:
             amount_cents=amount,
         )
 
-    async def choose_request(self, role):
-        rows = await self.records(role, "requests")
+    async def choose_request(self):
+        rows = await self.records("requests")
         if not rows:
             print("No requests yet. Create one as a case worker first.")
             raise Back
@@ -227,146 +218,149 @@ class Console:
             {r["id"]: request_label(r, self.people, self.funds) for r in rows},
         )
 
-    async def change(self, role, tool, row):
+    async def change(self, tool, row):
         verb = ACTIONS[tool][1]
         amount = money(row["amount_cents"])
         if not confirm(f"{verb} {amount} for request #{row['id']}?"):
             print("Cancelled. No changes made.")
             raise Back
-        return await self.call(role, tool, request_id=row["id"])
+        return await self.call(tool, request_id=row["id"])
 
-    async def guided(self, row):
-        while True:
-            print(
-                f"\nRequest #{row['id']} | {request_label(row, self.people, self.funds)}"
+    def show(self, row):
+        print(f"\nRequest #{row['id']} | {request_label(row, self.people, self.funds)}")
+
+    async def work(self, queue):
+        if self.role == "case":
+            row = await self.new_request()
+            self.show(row)
+            print("Submitted for manager review. No money has been reserved.")
+            return
+        if not queue:
+            print("Nothing waiting. Refresh later or sign out.")
+            return
+        ids = [str(row["id"]) for row in queue]
+        default = ids[0] if len(ids) == 1 else None
+        hint = f" (Enter for {default})" if default else ""
+        rid = int(ask(f"Request ID{hint} or b to go back: ", ids, default))
+        row = await self.call("get_request", request_id=rid)
+        self.show(row)
+        if row["status"] != queue[0]["status"]:
+            print("Another staff member updated this request. Refreshing the list.")
+            return
+        await self.balances(row["fund_id"])
+        if self.role == "manager":
+            decision = ask(
+                "[a] Approve and reserve funds   [r] Reject   [b] Back\n> ", ("a", "r")
             )
-            await self.balances("case", row["fund_id"])
-            if row["status"] == "Pending":
-                print("No money reserved yet. Approval reserves the full amount.")
-                decision = ask(
-                    "Program manager   [a] Approve   [r] Reject   [b] Save for later\n> ",
-                    ("a", "r"),
-                )
-                tool = "approve_request" if decision == "a" else "reject_request"
-            elif row["status"] == "Approved":
-                print("Funds reserved. Payment moves committed money to paid.")
-                ask(
-                    "Finance staff   [p] Record simulated payment   [b] Save for later\n> ",
-                    ("p",),
-                )
-                tool = "record_payment"
-            else:
-                print("Complete. Available funding is unchanged by this final step.")
-                return
-            role = ACTIONS[tool][0]
-            print(f"{ROLES[role]} / {tool}")
-            row = await self.change(role, tool, row)
+            tool = "approve_request" if decision == "a" else "reject_request"
+        else:
+            ask("[p] Record full simulated payment   [b] Back\n> ", ("p",))
+            tool = "record_payment"
+        updated = await self.change(tool, row)
+        self.show(updated)
+        print(
+            {
+                "Approved": "Funds reserved. Finance can now record payment.",
+                "Rejected": "Request closed. Funding unchanged.",
+                "Paid": "Payment recorded. Available funding was already reduced at approval.",
+            }[updated["status"]]
+        )
 
     async def explore(self):
-        roles = dict(zip("123", ROLES))
+        # Keep the same shortcuts across roles even when discovery omits a tool.
+        shortcuts = {
+            "create_request": "6",
+            "approve_request": "7",
+            "reject_request": "8",
+            "record_payment": "9",
+        }
+        tools = {
+            shortcuts.get(t.name, str(i)): t
+            for i, t in enumerate((await self.session.list_tools()).tools, 1)
+        }
         while True:
+            print(
+                f"\n{ORGS[self.org]}  /  {ROLES[self.role]}  /  {len(tools)} MCP tools"
+            )
+            for number, tool in tools.items():
+                print(f"{number:>2}  {tool.name:<21} {tool.description}")
             try:
-                print("\nMCP tool explorer  |  Choose a demo identity")
-                for number, role in roles.items():
-                    print(f"  {number}  {ROLES[role]}")
-                role = roles[ask("Role number or b for home: ", roles)]
-            except Back:
-                return
-            session = await self.session(role)
-            # Keep the same shortcuts across roles even when discovery omits a tool.
-            shortcuts = {
-                "create_request": "6",
-                "approve_request": "7",
-                "reject_request": "8",
-                "record_payment": "9",
-            }
-            tools = {
-                shortcuts.get(t.name, str(i)): t
-                for i, t in enumerate((await session.list_tools()).tools, 1)
-            }
-            while True:
-                print(
-                    f"\n{ORGS[self.org]}  /  {ROLES[role]}  /  {len(tools)} MCP tools"
+                key = ask(
+                    "Tool number or b for home: ",
+                    set(tools) | set(shortcuts.values()),
                 )
-                for number, tool in tools.items():
-                    print(f"{number:>2}  {tool.name:<21} {tool.description}")
-                try:
-                    key = ask(
-                        "Tool number or b to change role: ",
-                        set(tools) | set(shortcuts.values()),
-                    )
-                except Back:
-                    break
-                if key not in tools:
-                    print(ERRORS["forbidden"])
-                    continue
-                try:
-                    name = tools[key].name
-                    print(f"\n{ROLES[role]} / {name}")
-                    result = await self.run_tool(role, name)
-                    print(json.dumps(result, indent=2))
-                except Back:
-                    continue
-                except RuntimeError as exc:
-                    show_failure(exc)
+            except Back:
+                break
+            if key not in tools:
+                print(ERRORS["forbidden"])
+                continue
+            try:
+                name = tools[key].name
+                print(f"\n{ROLES[self.role]} / {name}")
+                result = await self.run_tool(name)
+                print(json.dumps(result, indent=2))
+            except Back:
+                continue
+            except RuntimeError as exc:
+                show_failure(exc)
 
-    async def run_tool(self, role, name):
+    async def run_tool(self, name):
         if name.startswith("list_"):
-            return await self.call(role, name)
+            return await self.call(name)
         if name == "get_funding_summary":
-            return await self.call(role, name, fund_id=select("Fund", self.funds))
+            return await self.call(name, fund_id=select("Fund", self.funds))
         if name == "create_request":
-            return await self.new_request(role)
-        rid = await self.choose_request(role)
-        row = await self.call(role, "get_request", request_id=rid)
+            return await self.new_request()
+        rid = await self.choose_request()
+        row = await self.call("get_request", request_id=rid)
         if name == "get_request":
             return row
-        return await self.change(role, name, row)
+        return await self.change(name, row)
 
     async def home(self):
-        print(f"\n{ORGS[self.org]}  /  Emergency assistance")
-        print(GUIDE)
-        self.people = {
-            p["id"]: p["name"] for p in await self.records("case", "participants")
-        }
-        self.funds = {f["id"]: f["name"] for f in await self.records("case", "funds")}
+        self.people = {p["id"]: p["name"] for p in await self.records("participants")}
+        self.funds = {f["id"]: f["name"] for f in await self.records("funds")}
+        status, title, action = {
+            "case": (None, "Recent requests", "Create a request"),
+            "manager": ("Pending", "Pending review", "Review a pending request"),
+            "finance": ("Approved", "Awaiting payment", "Record a payment"),
+        }[self.role]
         while True:
-            print(f"\n--- {ORGS[self.org]}  /  Home ---")
+            print(f"\n--- {ORGS[self.org]} / {ROLES[self.role]} ---")
             for fid, name in self.funds.items():
                 print(f"Fund ID {fid} | {name}")
-                await self.balances("case", fid)
-            rows = await self.records("case", "requests")
-            if rows:
-                print(f"Recent requests ({len(rows)} total, choose 2 for all)")
-                for row in rows[:5]:
-                    print(
-                        f"  Request ID {row['id']} | {request_label(row, self.people, self.funds)}"
-                    )
-            else:
-                print("No requests yet. Choose 1 to get started.")
+                await self.balances(fid)
+            rows = await self.records("requests")
+            queue = [r for r in rows if r["status"] == status] if status else rows[:5]
+            print(f"\n{title} ({len(queue)})")
+            if not queue:
+                print(
+                    "No requests yet. Choose 1 to get started."
+                    if not status
+                    else "Nothing waiting."
+                )
+            for row in queue:
+                print(
+                    f"  Request ID {row['id']} | {request_label(row, self.people, self.funds)}"
+                )
             try:
                 choice = ask(
-                    "\n1  New request (guided)\n2  View or continue a request\n"
-                    "3  Refresh balances and requests\n4  MCP tool explorer (choose role and tool)\n"
-                    "h  Help    q  Exit\nChoose an option: ",
-                    set("1234h"),
+                    f"\n1  {action}\n2  View all requests (read only)\n"
+                    "3  Refresh\n4  MCP tool explorer\n"
+                    "s  Sign out   h  Help   q  Exit\nChoose an option: ",
+                    set("1234sh"),
                 )
+                if choice == "s":
+                    return
                 if choice == "1":
-                    print("Case worker / create_request")
-                    await self.guided(await self.new_request("case"))
+                    await self.work(queue)
                 elif choice == "2":
-                    rid = await self.choose_request("case")
-                    await self.guided(
-                        await self.call("case", "get_request", request_id=rid)
-                    )
+                    rid = await self.choose_request()
+                    self.show(await self.call("get_request", request_id=rid))
                 elif choice == "4":
                     await self.explore()
                 elif choice == "h":
                     print(GUIDE)
-                    print(
-                        "For the scripted $300 example, exit and run python demo.py --auto.\n"
-                        "For Harbor Haven, run python demo.py --org haven in the virtual environment."
-                    )
             except Back:
                 continue
             except RuntimeError as exc:
@@ -374,13 +368,33 @@ class Console:
 
 
 async def interactive(org):
-    async with AsyncExitStack() as stack:
+    roles = {"1": "case", "2": "manager", "3": "finance"}
+    while True:
+        print(f"\n{ORGS[org]} / Emergency assistance / Demo sign-in")
+        print(
+            "1  Case worker       Submit new requests\n"
+            "2  Program manager   Review pending requests\n"
+            "3  Finance staff     Pay approved requests\n"
+            "q  Exit"
+        )
         try:
-            await Console(org, stack).home()
+            role = roles[ask("Sign in as (1-3): ", roles)]
+        except Back:
+            continue
         except EOFError:
-            print("Demo closed. Submitted changes are saved.")
-        except RuntimeError as exc:
-            show_failure(exc)
+            return
+        print(
+            f"Connecting as {ROLES[role]}... Use b to go back, s at home to sign out."
+        )
+        async with client(role, org) as session:
+            try:
+                await Console(org, role, session).home()
+            except EOFError:
+                print("Demo closed. Submitted changes are saved.")
+                return
+            except RuntimeError as exc:
+                show_failure(exc)
+        print("Signed out. Submitted changes are saved.")
 
 
 if __name__ == "__main__":

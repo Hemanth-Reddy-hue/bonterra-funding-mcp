@@ -16,10 +16,16 @@ python -m venv .venv
 Reset replaces the exercise tables in funding.sqlite3. Use FUND_DB to select a dedicated file. Stop clients before resetting. Tests use temporary databases.
 ### Using the terminal
 
-- **1 New request** walks you through submission, approval or rejection, and simulated payment. Press Enter to accept a single displayed ID. Enter dollars, review the details and confirm with y. Choose a to approve, r to reject or p to pay. The client selects the correct fixture for each action.
-- **2 View or continue** shows all saved requests. Select an ID to inspect it or finish the next step. **3 Refresh** reloads balances and recent requests.
-- **4 MCP tool explorer** lets you pick a role. All roles see five read tools. Only case workers see create (6), managers see approve and reject (7 and 8), and finance sees payment (9). Inputs use dollars and JSON results use cents. Direct calls to unauthorized tools are also denied. Confirmed changes persist in the same database as guided mode.
-- **b** goes back, **h** shows help at home and **q** exits. Use `.venv\Scripts\python demo.py --org haven` to practice with the second nonprofit.
+Choose a local demo identity at startup. Each sign-in launches one staff session. Press **s** at home to sign out or **q** to exit. Saved requests persist across restarts.
+
+| Sign-in choice | Home option 1 |
+|---|---|
+| 1 Case worker | Choose participant and fund IDs, enter purpose and dollars, then confirm with y. Submission ends at Pending. |
+| 2 Program manager | Pick a pending request ID. Use a to approve or r to reject, then confirm. |
+| 3 Finance staff | Pick an approved request ID and use p to record a simulated full payment, then confirm. |
+
+All roles can use **2** for read-only history, **3** to refresh and **4** for the current role's MCP tools. Enter accepts a single displayed ID. Use **b** to go back and **h** for help. Add `--org haven` for Harbor Haven.
+
 For the reproducible walkthrough run `.venv\Scripts\python demo.py --auto`. Each automated demo creates a new $300 request, so reset first to reproduce the original balance. The demo discovers tools, checks denial of a forged role, then starts separate case worker, manager and finance sessions. After a fresh reset expect Paid, 970000 available, 30000 paid and 0 committed in cents.
 
 To start one stdio server for an MCP client, use the following command. It waits for protocol input.
@@ -40,7 +46,7 @@ Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case,
 | R3 | Ledger.transition and summary | transition_matrix, exact_limit, concurrent, process_races, exact_boundaries_and_fund_separation |
 | R4 | Approved to Paid transition | lifecycle, transition_matrix, process_races |
 | R5 | execute transaction and schemas | rollback_after_update, live_contract, transition_matrix |
-| R6 | reset, connect, main | participant_seed, stdio_and_setup, no_implicit_setup, terminal_recovery |
+| R6 | reset, connect, main | participant_seed, stdio_and_setup, no_implicit_setup, terminal_recovery, separate_sign_ins |
 | R7 | discover, call, demo client | mcp, live_contract, interactive, explorer, role_discovery |
 
 SQLite acquires the writer lock before checking status and funds. Synchronized threads and separate MCP processes compete for 500 cents with two 400-cent approvals. Exactly one succeeds. The process test also races duplicate approvals, approval against rejection and duplicate payments. The rollback test forces a database error after each type of update and compares the complete database before and after.
@@ -67,4 +73,4 @@ The original implementation session took about 5.5 minutes. The earlier walkthro
 
 During initial development a lint change removed SQLite Row.keys(), breaking 16 tests. Converting the row to a dictionary fixed the lookup. The verification run below includes the regression checks.
 
-Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. All 125 tests passed in 34.36 seconds, including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. No suite checks were skipped. Other operating systems and production integrations were not tested.
+Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. After the sign-in change, 125 tests passed in 34.62 seconds and the separate-launch handoff test passed in 7.82 seconds (126 total), including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. No suite checks were skipped. Other operating systems and production integrations were not tested.

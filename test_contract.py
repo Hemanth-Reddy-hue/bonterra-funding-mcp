@@ -377,6 +377,7 @@ def test_process_races():
 
 def test_terminal_recovery():
     commands = [
+        "1",
         "h",
         "3",
         "1",
@@ -393,9 +394,13 @@ def test_terminal_recovery():
         "-10",
         "10000.01",
         "y",
+        "s",
+        "2",
+        "1",
+        "",
         "a",
         "y",
-        "2",
+        "1",
         "",
         "r",
         "y",
@@ -430,3 +435,23 @@ def test_no_implicit_setup(monkeypatch):
     assert p.returncode != 0 and "Database missing" in p.stderr
     assert cli("server.py", staff="bridge_case").returncode != 0
     assert not missing.exists()
+
+
+def test_separate_sign_ins():
+    def launch(commands):
+        result = cli("demo.py", stdin="\n".join(commands + ["q"]) + "\n")
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.count("Connecting as") == 1
+        return result.stdout
+
+    case = launch(["1", "1", "3", "", "Rent", "900", "y"])
+    assert "Submitted for manager review" in case and "[a] Approve" not in case
+    assert execute("bridge_case", "get_request", KEY)["status"] == "Pending"
+    assert "Awaiting payment (0)" in launch(["3"])
+    manager = launch(["2", "1", "1", "a", "y"])
+    assert "Pending review (1)" in manager and "Pending review (0)" in manager
+    assert "[p] Record" not in manager
+    assert execute("bridge_case", "get_request", KEY)["status"] == "Approved"
+    finance = launch(["3", "1", "1", "p", "y"])
+    assert "Awaiting payment (1)" in finance and "Awaiting payment (0)" in finance
+    assert execute("bridge_case", "get_request", KEY)["status"] == "Paid"
