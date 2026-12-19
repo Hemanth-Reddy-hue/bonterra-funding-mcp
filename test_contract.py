@@ -92,7 +92,9 @@ def test_read_scope(org, role):
     row = dict(data(org), id=own, status="Pending")
     assert execute(actor, "list_requests", {}) == {"requests": [row]}
     assert execute(actor, "get_request", {"request_id": own}) == row
-    assert [f["id"] for f in execute(actor, "list_funds", {})["funds"]] == [own]
+    assert [f["id"] for f in execute(actor, "list_funds", {})["funds"]] == (
+        [1, 3, 4, 5, 6] if org == "bridge" else [2, 7, 8, 9, 10]
+    )
     assert {
         p["id"] for p in execute(actor, "list_participants", {})["participants"]
     } == ({1, 3, 4, 5, 6} if org == "bridge" else {2, 7, 8, 9, 10})
@@ -133,9 +135,9 @@ def test_invalid_ids(value):
 
 def test_exact_boundaries_and_fund_separation():
     with closing(funding.connect()) as db, db:
-        db.execute("INSERT INTO funds VALUES(3,1,'Bus',3)")
+        db.execute("INSERT INTO funds VALUES(11,1,'Bus',3)")
     for cents in (1, 2, 1):
-        execute("bridge_case", "create_request", dict(data(cents=cents), fund_id=3))
+        execute("bridge_case", "create_request", dict(data(cents=cents), fund_id=11))
     execute("bridge_manager", APPROVE, KEY)
     execute("bridge_finance", PAY, KEY)
     execute("bridge_manager", APPROVE, {"request_id": 2})
@@ -143,8 +145,8 @@ def test_exact_boundaries_and_fund_separation():
     with pytest.raises(ValueError, match="insufficient"):
         execute("bridge_manager", APPROVE, {"request_id": 3})
     assert snapshot() == before
-    assert execute("bridge_case", "get_funding_summary", {"fund_id": 3}) == {
-        "fund_id": 3,
+    assert execute("bridge_case", "get_funding_summary", {"fund_id": 11}) == {
+        "fund_id": 11,
         "allocation_cents": 3,
         "available_cents": 0,
         "committed_cents": 2,
@@ -382,13 +384,13 @@ def test_terminal_recovery():
         "3",
         "1",
         "3",
-        "",
+        "4",
         "Bus",
         "1",
         "n",
         "1",
         "3",
-        "",
+        "1",
         "",
         "Utilities",
         "-10",
@@ -444,7 +446,7 @@ def test_separate_sign_ins():
         assert result.stdout.count("Connecting as") == 1
         return result.stdout
 
-    case = launch(["1", "1", "3", "", "Rent", "900", "y"])
+    case = launch(["1", "1", "3", "1", "Rent", "900", "y"])
     assert "Submitted for manager review" in case and "[a] Approve" not in case
     assert execute("bridge_case", "get_request", KEY)["status"] == "Pending"
     assert "Awaiting payment (0)" in launch(["3"])
@@ -482,3 +484,52 @@ def test_read_only_history(role):
     assert history.count("Request ID") == 2
     assert history.count("Choose an option:") == 1
     assert snapshot() == before
+
+
+def test_upgrade_funds():
+    prepare("bridge", "Paid")
+    with closing(funding.connect()) as db, db:
+        db.execute("DELETE FROM funds WHERE id>2")
+    before = execute("bridge_case", "get_funding_summary", {"fund_id": 1})
+    assert cli("funding.py", "seed-funds").returncode == 0
+    assert execute("bridge_case", "get_funding_summary", {"fund_id": 1}) == before
+    seeded = snapshot()
+    assert cli("funding.py", "seed-funds").returncode == 0
+    assert snapshot() == seeded
+    assert len(execute("haven_case", "list_funds", {})["funds"]) == 5
+
+
+@pytest.mark.parametrize("org", ORG)
+def test_independent_funds(org):
+    actor = org + "_case"
+    funds = execute(actor, "list_funds", {})["funds"]
+    assert {f["name"] for f in funds} == {
+        "Rent",
+        "Medical",
+        "Transportation",
+        "Utilities",
+        "Emergency",
+    }
+    for i, fund in enumerate(funds, 1):
+        row = execute(actor, "create_request", dict(data(org, i), fund_id=fund["id"]))
+        key = {"request_id": row["id"]}
+        execute(org + "_manager", APPROVE, key)
+        if i % 2:
+            execute(org + "_finance", PAY, key)
+    for i, fund in enumerate(funds, 1):
+        total = execute(actor, "get_funding_summary", {"fund_id": fund["id"]})
+        assert total["available_cents"] == fund["allocation_cents"] - i
+        assert total["committed_cents"] == (0 if i % 2 else i)
+        assert total["paid_cents"] == (i if i % 2 else 0)
+
+
+def test_nonrent_console():
+    p = cli("demo.py", stdin="1\n1\n3\n7\n4\nBus pass\n40.25\ny\nq\n")
+    assert p.returncode == 0, p.stderr
+    assert "Funding source: Transportation" in p.stdout
+    assert "Available if approved: $4,959.75" in p.stdout
+    assert execute("bridge_case", "get_request", KEY)["fund_id"] == 4
+    assert (
+        execute("bridge_case", "get_funding_summary", {"fund_id": 4})["available_cents"]
+        == 500000
+    )

@@ -35,7 +35,7 @@ $env:STAFF = "bridge_case"
 .venv\Scripts\python server.py
 ```
 
-Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case, haven_manager, haven_finance. Each organization has a rent fund and five synthetic participants. To add missing participants to an existing exercise database without clearing requests, run `.venv\Scripts\python funding.py seed-participants`. The launcher and database must be trusted. Anyone who controls them can impersonate staff.
+Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case, haven_manager, haven_finance. Each organization has five participants and separate Rent, Medical, Transportation, Utilities and Emergency budgets. Run `.venv\Scripts\python funding.py seed-funds` to upgrade an existing database without clearing requests. The dashboard total combines balances for reporting only. A request can use just one fund. To add missing participants to an existing exercise database without clearing requests, run `.venv\Scripts\python funding.py seed-participants`. The launcher and database must be trusted. Anyone who controls them can impersonate staff.
 
 ## Verification map
 
@@ -43,10 +43,10 @@ Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case,
 |---|---|---|
 | R1 | identity, role checks, tenant queries | permissions, isolation, role_discovery, read_scope, startup_rejects_identity |
 | R2 | NewRequest, Ledger.create | amount, inputs, missing_field, invalid_ids, live_contract |
-| R3 | Ledger.transition and summary | transition_matrix, exact_limit, concurrent, process_races, exact_boundaries_and_fund_separation |
+| R3 | Ledger.transition and summary | transition_matrix, exact_limit, concurrent, process_races, exact_boundaries_and_fund_separation, independent_funds |
 | R4 | Approved to Paid transition | lifecycle, transition_matrix, process_races |
 | R5 | execute transaction and schemas | rollback_after_update, live_contract, transition_matrix |
-| R6 | reset, connect, main | participant_seed, stdio_and_setup, no_implicit_setup, terminal_recovery, separate_sign_ins |
+| R6 | reset, connect, main | participant_seed, stdio_and_setup, no_implicit_setup, terminal_recovery, separate_sign_ins, upgrade_funds, nonrent_console |
 | R7 | discover, call, demo client | mcp, live_contract, interactive, explorer, role_discovery |
 
 SQLite acquires the writer lock before checking status and funds. Synchronized threads and separate MCP processes compete for 500 cents with two 400-cent approvals. Exactly one succeeds. The process test also races duplicate approvals, approval against rejection and duplicate payments. The rollback test forces a database error after each type of update and compares the complete database before and after.
@@ -73,4 +73,4 @@ The original implementation session took about 5.5 minutes. The earlier walkthro
 
 During initial development a lint change removed SQLite Row.keys(), breaking 16 tests. Converting the row to a dictionary fixed the lookup. The verification run below includes the regression checks.
 
-Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. After the sign-in change, 125 tests passed in 34.62 seconds and the separate-launch handoff test passed in 7.82 seconds (126 total), including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. After adding read-only history checks for each role, 129 tests passed in 47.40 seconds. No suite checks were skipped. Other operating systems and production integrations were not tested.
+Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. After the sign-in change, 125 tests passed in 34.62 seconds and the separate-launch handoff test passed in 7.82 seconds (126 total), including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. After adding read-only history checks for each role, 129 tests passed in 47.40 seconds. With five funds per nonprofit, 133 tests passed in 51.55 seconds. No suite checks were skipped. Other operating systems and production integrations were not tested.

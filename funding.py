@@ -25,6 +25,26 @@ def seed_participants(db):
     )
 
 
+def seed_funds(db):
+    # Preserve the original rent IDs so existing requests keep their funding source.
+    db.executemany(
+        """INSERT INTO funds(id, org, name, allocation_cents)
+           VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+        [
+            (1, 1, "Rent", 1_000_000),
+            (2, 2, "Rent", 1_000_000),
+            (3, 1, "Medical", 1_500_000),
+            (4, 1, "Transportation", 500_000),
+            (5, 1, "Utilities", 800_000),
+            (6, 1, "Emergency", 2_000_000),
+            (7, 2, "Medical", 900_000),
+            (8, 2, "Transportation", 400_000),
+            (9, 2, "Utilities", 600_000),
+            (10, 2, "Emergency", 1_200_000),
+        ],
+    )
+
+
 def reset():
     with closing(sqlite3.connect(DB)) as db, db:
         db.executescript("""
@@ -57,12 +77,12 @@ def reset():
             (2, "haven", "Harbor Haven"),
         ]:
             db.execute("INSERT INTO organizations VALUES (?,?)", (i, name))
-            db.execute("INSERT INTO funds VALUES (?,?,?,?)", (i, i, "Rent", 1000000))
             for role in ("case", "manager", "finance"):
                 db.execute(
                     "INSERT INTO staff VALUES (?,?,?)", (prefix + "_" + role, i, role)
                 )
         seed_participants(db)
+        seed_funds(db)
 
 
 def connect():
@@ -186,10 +206,14 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["reset", "seed-participants"])
-    if parser.parse_args().action == "reset":
+    parser.add_argument("action", choices=["reset", "seed-participants", "seed-funds"])
+    action = parser.parse_args().action
+    if action == "reset":
         reset()
     else:
         with closing(connect()) as db, db:
-            seed_participants(db)
-            print(f"Added {db.total_changes} participants.")
+            if action == "seed-funds":
+                seed_funds(db)
+            else:
+                seed_participants(db)
+            print(f"Added {db.total_changes} {action.removeprefix('seed-')}.")

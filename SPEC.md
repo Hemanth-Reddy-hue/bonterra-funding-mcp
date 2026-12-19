@@ -49,3 +49,7 @@ Discovery now lists only the selected identity's allowed tools so staff do not s
 ## R1 and R6 revision | Separate staff sessions
 
 To make handoffs explicit, interactive sign-in selects one trusted fixture per server launch. Submission ends at Pending. Managers see pending decisions and finance sees approved requests. Sign-out closes the session. Only the automated walkthrough changes roles automatically.
+
+## R3 and R6 revision | Multiple funding sources
+
+Seed five independently budgeted funds per nonprofit to exercise fund selection and isolation. Preserve existing rent IDs and balances. Dashboard totals are informational. Approval checks only the selected fund. A purpose describes the expense and the manager reviews its suitability.

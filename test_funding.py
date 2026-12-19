@@ -92,7 +92,13 @@ def test_permissions():
 
 def test_isolation():
     create()
-    assert [x["id"] for x in execute("haven_case", "list_funds", {})["funds"]] == [2]
+    assert [x["id"] for x in execute("haven_case", "list_funds", {})["funds"]] == [
+        2,
+        7,
+        8,
+        9,
+        10,
+    ]
     for name in ("participant_id", "fund_id"):
         invalid(C, "create_request", "not_found", DATA | {name: 2})
     invalid("haven_case", "get_funding_summary", "not_found", {"fund_id": 1})
@@ -183,7 +189,9 @@ def test_interactive(org, action, status, monkeypatch, capsys):
     assert f"Participant ID {key}" in output and f"Fund ID {key}" in output
     assert "Request ID: 1   Status: Pending" in output
     assert f"Request ID: 1   Status: {status}   Amount: $12.05" in output
-    assert ("Available $9,987.95" if action == "a" else "Rejected   Amount: $12.05") in output
+    assert (
+        "Available $9,987.95" if action == "a" else "Rejected   Amount: $12.05"
+    ) in output
     assert execute(org + "_case", "get_request", KEY)["status"] == status
 
 
@@ -210,10 +218,10 @@ def test_explorer(monkeypatch, capsys):
             tool["list_participants"],
             tool["list_funds"],
             tool["get_funding_summary"],
-            "",
+            "1",
             tool["create_request"],
             "3",
-            "",
+            "1",
             "Rent",
             "$5.25",
             "y",

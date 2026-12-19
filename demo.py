@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -171,6 +172,33 @@ class Console:
     async def records(self, kind):
         return (await self.call("list_" + kind))[kind]
 
+    async def fund_table(self):
+        print("\nFunding sources (USD)  |  Each fund has its own budget.")
+        keys = ("allocation", "committed", "paid", "available")
+        wide = shutil.get_terminal_size().columns >= 78
+        line = "{:>2}  {:<15}" + " {:>13}" * 4
+        if wide:
+            print(line.format("ID", "Fund", *(k.title() for k in keys)))
+            print("-" * 75)
+        totals = [0] * len(keys)
+        for fid, name in self.funds.items():
+            data = await self.call("get_funding_summary", fund_id=fid)
+            amounts = [data[k + "_cents"] for k in keys]
+            totals = [a + b for a, b in zip(totals, amounts)]
+            if wide:
+                print(line.format(fid, name, *map(money, amounts)))
+            else:
+                print(f"Fund ID {fid} | {name} | Available {money(amounts[3])}")
+                print(
+                    f"  Budget {money(amounts[0])}  Reserved {money(amounts[1])}  Paid {money(amounts[2])}"
+                )
+        if wide:
+            print("-" * 75)
+            print(line.format("", "Total", *map(money, totals)))
+        print(
+            "Committed = reserved for approved requests. Only the selected fund pays."
+        )
+
     async def balances(self, fid):
         data = await self.call("get_funding_summary", fund_id=fid)
         print(
@@ -183,20 +211,39 @@ class Console:
         return data["available_cents"]
 
     async def new_request(self):
-        print("\nNew request  /  Choose who needs help and which fund to use.")
+        print("\n1 of 3  |  Who needs assistance?")
         pid = select("Participant", self.people)
-        fid = select("Fund", self.funds)
+        print("\n2 of 3  |  Which budget should cover the expense?")
+        await self.fund_table()
+        fid = int(ask("Fund ID from the table: ", set(map(str, self.funds))))
+        print(f"Fund ID {fid} | {self.funds[fid]}")
         available = await self.balances(fid)
-        purpose = ask("What is the assistance for? (e.g. December rent): ")
+        print("\n3 of 3  |  Describe the expense and enter the amount.")
+        examples = {
+            "Rent": "December rent",
+            "Medical": "Prescription refill",
+            "Transportation": "Bus pass",
+            "Utilities": "Electricity bill",
+            "Emergency": "Temporary shelter",
+        }
+        purpose = ask(
+            f"Purpose (e.g. {examples.get(self.funds[fid], 'urgent expense')}): "
+        )
         while not 1 <= len(purpose) <= 300:
             purpose = ask("Enter a purpose of 1-300 characters: ")
         amount = read_amount()
         print(
-            f"\nReview  | {self.people[pid]} | {self.funds[fid]} | {purpose!a} | {money(amount)}"
+            f"\nReview request\n  Participant: {self.people[pid]}\n"
+            f"  Funding source: {self.funds[fid]}\n  Purpose: {purpose!a}\n"
+            f"  Amount: {money(amount)}"
         )
         if amount > available:
             print(
                 "This exceeds available funding. It can be submitted but cannot be approved now."
+            )
+        else:
+            print(
+                f"  Available if approved: {money(available - amount)} (submission reserves nothing)"
             )
         if not confirm("Submit this request? It cannot be edited later."):
             print("Cancelled. No request created.")
@@ -321,8 +368,6 @@ class Console:
         return await self.change(name, row)
 
     async def home(self):
-        self.people = {p["id"]: p["name"] for p in await self.records("participants")}
-        self.funds = {f["id"]: f["name"] for f in await self.records("funds")}
         status, title, action = {
             "case": (None, "Recent requests", "Create a request"),
             "manager": ("Pending", "Pending review", "Review a pending request"),
@@ -330,9 +375,11 @@ class Console:
         }[self.role]
         while True:
             print(f"\n--- {ORGS[self.org]} / {ROLES[self.role]} ---")
-            for fid, name in self.funds.items():
-                print(f"Fund ID {fid} | {name}")
-                await self.balances(fid)
+            self.people = {
+                p["id"]: p["name"] for p in await self.records("participants")
+            }
+            self.funds = {f["id"]: f["name"] for f in await self.records("funds")}
+            await self.fund_table()
             rows = await self.records("requests")
             queue = [r for r in rows if r["status"] == status] if status else rows[:5]
             print(f"\n{title} ({len(queue)})")
