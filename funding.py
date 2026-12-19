@@ -73,7 +73,9 @@ class Ledger:
         ).fetchone()
         if row is None:
             raise ValueError("not_found")
-        return {k: row[k] for k in row if k != "org"}
+        result = dict(row)
+        del result["org"]
+        return result
 
     def participants(self):
         return {
