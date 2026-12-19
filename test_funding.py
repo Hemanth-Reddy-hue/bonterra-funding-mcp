@@ -178,8 +178,9 @@ def test_interactive(org, action, status, monkeypatch, capsys):
             "2",
             "1",
             action,
+            "y",
         ]
-        + (["p"] if action == "a" else [])
+        + (["p", "y"] if action == "a" else [])
         + ["q"]
     )
     monkeypatch.setattr("builtins.input", lambda _: next(responses))
@@ -200,3 +201,64 @@ def test_request_listing():
         rows = execute(role, "list_requests", {})["requests"]
         assert [row["id"] for row in rows] == [2, 1]
     assert execute("haven_case", "list_requests", {}) == {"requests": []}
+
+
+def test_explorer(monkeypatch, capsys):
+    from server import TOOLS
+
+    tool = {name: str(i) for i, name in enumerate(TOOLS, 1)}
+    choices = iter(
+        [
+            "h",
+            "1",
+            "b",
+            "4",
+            "1",
+            tool["list_participants"],
+            tool["list_funds"],
+            tool["get_funding_summary"],
+            "",
+            tool["create_request"],
+            "",
+            "",
+            "Rent",
+            "$5.25",
+            "y",
+            tool["list_requests"],
+            tool["get_request"],
+            "",
+            tool["approve_request"],
+            "",
+            "y",
+            "b",
+            "2",
+            tool["approve_request"],
+            "",
+            "n",
+            tool["approve_request"],
+            "",
+            "y",
+            tool["reject_request"],
+            "",
+            "y",
+            "b",
+            "3",
+            tool["record_payment"],
+            "",
+            "y",
+            tool["record_payment"],
+            "",
+            "y",
+            "b",
+            "b",
+            "q",
+        ]
+    )
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
+    asyncio.run(demo.interactive("bridge"))
+    out = capsys.readouterr().out
+    assert "This role cannot" in out
+    assert "Cancelled. No changes" in out
+    assert out.count("unavailable for the current request status") == 2
+    assert '"status": "Paid"' in out
+    balance(999475, paid=525)

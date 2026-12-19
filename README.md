@@ -13,8 +13,13 @@ python -m venv .venv
 .venv\Scripts\python demo.py
 ```
 
-Reset replaces the exercise tables in funding.sqlite3. Use FUND_DB to select a dedicated file. Stop clients before resetting. Tests use temporary databases. The interactive demo explains the staff roles and shows labeled participant, fund and saved request IDs alongside live balances. Choose 1 to submit a request in dollars, 2 to reopen a saved request by ID, or 3 to refresh. Use a or r for the manager decision and p to record a simulated payment. Each action uses the corresponding staff fixture. Use b to leave a decision for later or q to exit. Submitted changes persist. Run `python demo.py --org haven` inside the virtual environment for Harbor Haven.
+Reset replaces the exercise tables in funding.sqlite3. Use FUND_DB to select a dedicated file. Stop clients before resetting. Tests use temporary databases.
+### Using the terminal
 
+- **1 New request** walks you through submission, approval or rejection, and simulated payment. Press Enter to accept a single displayed ID. Enter dollars, review the details and confirm with y. Choose a to approve, r to reject or p to pay. The client selects the correct fixture for each action.
+- **2 View or continue** shows all saved requests. Select an ID to inspect it or finish the next step. **3 Refresh** reloads balances and recent requests.
+- **4 MCP tool explorer** lets you pick a role and call any of the nine discovered tools individually. Inputs use dollars and JSON results use cents. Try approving a pending request as a case worker to see permission enforcement. Confirmed changes persist in the same database as guided mode.
+- **b** goes back, **h** shows help at home and **q** exits. Use `.venv\Scripts\python demo.py --org haven` to practice with the second nonprofit.
 For the reproducible walkthrough run `.venv\Scripts\python demo.py --auto`. Each automated demo creates a new $300 request, so reset first to reproduce the original balance. The demo discovers tools, checks denial of a forged role, then starts separate case worker, manager and finance sessions. After a fresh reset expect Paid, 970000 available, 30000 paid and 0 committed in cents.
 
 To start one stdio server for an MCP client, use the following command. It waits for protocol input.
@@ -35,8 +40,8 @@ Use bridge_case, bridge_manager, bridge_finance or the corresponding haven_case,
 | R3 | Ledger.transition, summary | exact_limit, reject_reset, concurrent |
 | R4 | Ledger.transition, summary | lifecycle, concurrent |
 | R5 | server.execute transaction context | lifecycle, reject_reset, inputs |
-| R6 | funding.reset, connect, server.main | reject_reset, mcp, interactive |
-| R7 | server.TOOLS, discover, call, demo.py | mcp, interactive |
+| R6 | funding.reset, connect, server.main | reject_reset, mcp, interactive, explorer |
+| R7 | server.TOOLS, discover, call, demo.py | mcp, interactive, explorer |
 
 Two synchronized workers open independent database connections. SQLite serializes writers before the status and balance reads. The first approval commits before the next can check funds. The test expects exactly one of two 400-cent requests to succeed with 500 cents left. It also races two payments on one approval and checks the totals.
 
@@ -60,4 +65,4 @@ Local simulated USD only. No OAuth runtime or remote transport. A create retry c
 
 Verification on Windows with Python 3.11.0 took place during approximately 5.5 minutes of implementation-session work including specification, AI interaction and testing. The earlier assignment walkthrough was untimed, so total active time is unknown.
 
-The initial 16 tests passed. A lint rewrite then removed SQLite Row.keys(), causing all 16 to fail in a clean environment. The traceback showed iteration returned values. Converting the row to a dictionary before dropping org corrected the lookup. Final clean-environment run passed 16/16 in 6.11 seconds. Ruff and pip check passed. Unknown STAFF exited 1. The standalone demo matched the expected balance. Other operating systems were not tested. After adding interactive mode, 18/18 tests passed, including both organizations and the approve/pay and reject paths. With request discovery and isolation checks, 19/19 passed.
+The initial 16 tests passed. A lint rewrite then removed SQLite Row.keys(), causing all 16 to fail in a clean environment. The traceback showed iteration returned values. Converting the row to a dictionary before dropping org corrected the lookup. Final clean-environment run passed 16/16 in 6.11 seconds. Ruff and pip check passed. Unknown STAFF exited 1. The standalone demo matched the expected balance. Other operating systems were not tested. After adding interactive mode, 18/18 tests passed, including both organizations and the approve/pay and reject paths. With request discovery and isolation checks, 19/19 passed. The final suite passed 20/20 with the role-based tool explorer.

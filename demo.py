@@ -1,9 +1,10 @@
 import argparse
 import asyncio
+import json
 import os
 import re
 import sys
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
@@ -70,19 +71,45 @@ def money(cents):
     return f"${cents // 100:,}.{cents % 100:02d}"
 
 
-def ask(prompt, choices=None):
+class Back(Exception):
+    pass
+
+
+def ask(prompt, choices=None, default=None):
     while True:
         answer = input(prompt).strip()
         if answer.lower() == "q":
             raise EOFError
-        if choices is None or answer in choices:
+        if answer.lower() == "b":
+            raise Back
+        if not answer and default is not None:
+            answer = default
+        if choices is None:
             return answer
-        print("Choose one of the displayed options.")
+        if answer.lower() in choices:
+            return answer.lower()
+        print("Choose one of the displayed options or press b to go back.")
+
+
+def select(label, items):
+    for key, name in items.items():
+        print(f"  {label} ID {key} | {name}")
+    if not items:
+        print(f"No {label.lower()} records available.")
+        raise Back
+    ids = list(map(str, items))
+    default = ids[0] if len(ids) == 1 else None
+    hint = f" (Enter for {default})" if default else ""
+    return int(ask(f"{label} ID{hint}: ", ids, default))
+
+
+def confirm(message):
+    return ask(f"{message} [y/N] ", ("y", "n"), "n") == "y"
 
 
 def read_amount():
     while True:
-        raw = ask("Amount in USD (for example 125.50): ")
+        raw = ask("Amount in dollars (e.g. 125.50): ").removeprefix("$")
         if re.fullmatch(r"[0-9]{1,10}(?:[.][0-9]{1,2})?", raw):
             dollars, _, fraction = raw.partition(".")
             cents = int(dollars) * 100 + int(fraction.ljust(2, "0"))
@@ -91,135 +118,255 @@ def read_amount():
         print("Enter a positive dollar amount with at most two decimal places.")
 
 
-async def dashboard(case, fund_id):
-    data = await invoke(case, "get_funding_summary", quiet=True, fund_id=fund_id)
-    print(
-        " | ".join(
-            f"{label.title()} {money(data[label + '_cents'])}"
-            for label in ("allocation", "committed", "paid", "available")
-        )
+ROLES = {
+    "case": "Case worker",
+    "manager": "Program manager",
+    "finance": "Finance staff",
+}
+ORGS = {"bridge": "Community Bridge", "haven": "Harbor Haven"}
+ACTIONS = {
+    "approve_request": ("manager", "Approve and reserve"),
+    "reject_request": ("manager", "Reject permanently without reserving"),
+    "record_payment": ("finance", "Record a simulated payment of"),
+}
+ERRORS = {
+    "forbidden": "This role cannot perform that action. No changes made.",
+    "invalid_state": "This action is unavailable for the current request status.",
+    "insufficient": "Insufficient funds. The request remains Pending.",
+    "not_found": "Record not found in this nonprofit.",
+    "storage_error": "Storage unavailable. Check the request before retrying.",
+}
+GUIDE = """
+  Case worker      Submit a request. No money is reserved yet.
+  Program manager  Approve to reserve the full amount, or reject.
+  Finance staff    Record a simulated payment from the reserved money.
+
+  Available = total allocation - committed (reserved) - paid.
+  Guided mode switches staff accounts for you. Tool explorer lets you pick one.
+  Type a choice and press Enter.  b Back   q Quit   h Help (home menu)
+"""
+
+
+def request_label(row, people, funds):
+    return (
+        f"{row['status']} | {money(row['amount_cents'])} | "
+        f"{people[row['participant_id']]} | {funds[row['fund_id']]} | {row['purpose']!a}"
     )
 
 
-async def interactive(org):
-    print("Community Bridge" if org == "bridge" else "Harbor Haven")
-    print("""Emergency assistance | Local MCP demo
+def show_failure(exc):
+    print(ERRORS.get(str(exc), f"Tool error: {exc}"))
 
-How it works
-  1. As a case worker, choose a participant (who needs help) and a fund
-     (where the money comes from). Enter a purpose and a USD amount.
-  2. As a manager, approve to reserve money or reject to leave it available.
-  3. As finance staff, record a simulated payment for the full approved amount.
-     The demo switches roles automatically. Paid and rejected requests are final.
 
-Allocation = total budget   Committed = reserved for approved requests
-Paid = already paid         Available = allocation minus committed and paid
+class Console:
+    def __init__(self, org, stack):
+        self.org = org
+        self.stack = stack
+        self.sessions = {}
 
-Type a menu option and press Enter. Use the labeled IDs below when prompted.
-Enter b at a decision to return to the menu or q at any prompt to exit.""")
-    async with client("case", org) as case:
-        await case.list_tools()
-        people = (await invoke(case, "list_participants", quiet=True))["participants"]
-        funds = (await invoke(case, "list_funds", quiet=True))["funds"]
-        names = {p["id"]: p["name"] for p in people}
-        sources = {f["id"]: f["name"] for f in funds}
+    async def session(self, role):
+        if role not in self.sessions:
+            print(f"Connecting as {ROLES[role]}...")
+            self.sessions[role] = await self.stack.enter_async_context(
+                client(role, self.org)
+            )
+        return self.sessions[role]
+
+    async def call(self, role, tool, **args):
+        return await invoke(await self.session(role), tool, quiet=True, **args)
+
+    async def records(self, role, kind):
+        return (await self.call(role, "list_" + kind))[kind]
+
+    async def balances(self, role, fid):
+        data = await self.call(role, "get_funding_summary", fund_id=fid)
+        print(
+            "  "
+            + " | ".join(
+                f"{label.title()} {money(data[label + '_cents'])}"
+                for label in ("allocation", "committed", "paid", "available")
+            )
+        )
+        return data["available_cents"]
+
+    async def new_request(self, role):
+        print("\nNew request  /  Choose who needs help and which fund to use.")
+        pid = select("Participant", self.people)
+        fid = select("Fund", self.funds)
+        available = await self.balances(role, fid)
+        purpose = ask("What is the assistance for? (e.g. December rent): ")
+        while not 1 <= len(purpose) <= 300:
+            purpose = ask("Enter a purpose of 1-300 characters: ")
+        amount = read_amount()
+        print(
+            f"\nReview  | {self.people[pid]} | {self.funds[fid]} | {purpose!a} | {money(amount)}"
+        )
+        if amount > available:
+            print(
+                "This exceeds available funding. It can be submitted but cannot be approved now."
+            )
+        if not confirm("Submit this request? It cannot be edited later."):
+            print("Cancelled. No request created.")
+            raise Back
+        return await self.call(
+            role,
+            "create_request",
+            participant_id=pid,
+            fund_id=fid,
+            purpose=purpose,
+            amount_cents=amount,
+        )
+
+    async def choose_request(self, role):
+        rows = await self.records(role, "requests")
+        if not rows:
+            print("No requests yet. Create one as a case worker first.")
+            raise Back
+        return select(
+            "Request",
+            {r["id"]: request_label(r, self.people, self.funds) for r in rows},
+        )
+
+    async def change(self, role, tool, row):
+        verb = ACTIONS[tool][1]
+        amount = money(row["amount_cents"])
+        if not confirm(f"{verb} {amount} for request #{row['id']}?"):
+            print("Cancelled. No changes made.")
+            raise Back
+        return await self.call(role, tool, request_id=row["id"])
+
+    async def guided(self, row):
+        while True:
+            print(
+                f"\nRequest #{row['id']} | {request_label(row, self.people, self.funds)}"
+            )
+            await self.balances("case", row["fund_id"])
+            if row["status"] == "Pending":
+                print("No money reserved yet. Approval reserves the full amount.")
+                decision = ask(
+                    "Program manager   [a] Approve   [r] Reject   [b] Save for later\n> ",
+                    ("a", "r"),
+                )
+                tool = "approve_request" if decision == "a" else "reject_request"
+            elif row["status"] == "Approved":
+                print("Funds reserved. Payment moves committed money to paid.")
+                ask(
+                    "Finance staff   [p] Record simulated payment   [b] Save for later\n> ",
+                    ("p",),
+                )
+                tool = "record_payment"
+            else:
+                print("Complete. Available funding is unchanged by this final step.")
+                return
+            role = ACTIONS[tool][0]
+            print(f"{ROLES[role]} / {tool}")
+            row = await self.change(role, tool, row)
+
+    async def explore(self):
+        roles = dict(zip("123", ROLES))
         while True:
             try:
-                print("\nParticipants")
-                for pid, name in names.items():
-                    print(f"  Participant ID {pid} | {name}")
-                for fid, name in sources.items():
-                    print(f"\nFund ID {fid} | {name}")
-                    await dashboard(case, fid)
-                rows = (await invoke(case, "list_requests", quiet=True))["requests"]
-                print("\nSaved requests (newest first)")
-                if not rows:
-                    print("  No requests yet. Choose 1 to create your first request.")
-                for item in rows:
-                    print(
-                        f"  Request ID {item['id']} | {item['status']} | "
-                        f"{names[item['participant_id']]} | {sources[item['fund_id']]} | "
-                        f"{money(item['amount_cents'])} | {item['purpose']!a}"
-                    )
-                choice = ask(
-                    "\n1  Create a new assistance request\n2  View or continue a saved request\n"
-                    "3  Refresh balances and requests\nq  Exit\nChoose an option: ",
-                    {"1", "2", "3"},
-                )
-                if choice == "3":
-                    continue
-                if choice == "1":
-                    pid = int(ask("Participant ID: ", set(map(str, names))))
-                    fid = int(ask("Fund ID: ", set(map(str, sources))))
-                    purpose = ask("Purpose (e.g. December rent): ")
-                    while not 1 <= len(purpose) <= 300:
-                        purpose = ask("Enter a purpose of 1-300 characters: ")
-                    amount = read_amount()
-                    print(
-                        f"\n{names[pid]} | {sources[fid]} | {purpose} | {money(amount)}"
-                    )
-                    if ask("Submit as case worker? [y/N] ").lower() != "y":
-                        continue
-                    row = await invoke(
-                        case,
-                        "create_request",
-                        quiet=True,
-                        participant_id=pid,
-                        fund_id=fid,
-                        purpose=purpose,
-                        amount_cents=amount,
-                    )
-                else:
-                    if not rows:
-                        continue
-                    raw = ask("Request ID from the saved list (b to go back): ")
-                    if raw.lower() == "b":
-                        continue
-                    if raw not in {str(item["id"]) for item in rows}:
-                        print("Choose a request ID from the saved list.")
-                        continue
-                    row = await invoke(
-                        case, "get_request", quiet=True, request_id=int(raw)
-                    )
-                while True:
-                    print(
-                        f"\nRequest #{row['id']} | {row['status']} | {money(row['amount_cents'])}"
-                    )
-                    print(
-                        f"{names[row['participant_id']]} | {sources[row['fund_id']]} | {row['purpose']!a}"
-                    )
-                    await dashboard(case, row["fund_id"])
-                    if row["status"] == "Pending":
-                        action = ask(
-                            "Manager: [a] Approve   [r] Reject   [b] Back\n> ",
-                            {"a", "r", "b"},
-                        )
-                        if action == "b":
-                            break
-                        role, tool = (
-                            "manager",
-                            "approve_request" if action == "a" else "reject_request",
-                        )
-                    elif row["status"] == "Approved":
-                        if (
-                            ask(
-                                "Finance: [p] Record full simulated payment   [b] Back\n> ",
-                                {"p", "b"},
-                            )
-                            == "b"
-                        ):
-                            break
-                        role, tool = "finance", "record_payment"
-                    else:
-                        break
-                    async with client(role, org) as staff:
-                        row = await invoke(
-                            staff, tool, quiet=True, request_id=row["id"]
-                        )
-            except RuntimeError as exc:
-                print(f"Operation failed: {exc}")
-            except EOFError:
+                print("\nMCP tool explorer  |  Choose a demo identity")
+                for number, role in roles.items():
+                    print(f"  {number}  {ROLES[role]}")
+                role = roles[ask("Role number or b for home: ", roles)]
+            except Back:
                 return
+            session = await self.session(role)
+            tools = {
+                str(i): t for i, t in enumerate((await session.list_tools()).tools, 1)
+            }
+            while True:
+                print(
+                    f"\n{ORGS[self.org]}  /  {ROLES[role]}  /  {len(tools)} MCP tools"
+                )
+                for number, tool in tools.items():
+                    print(f"{number:>2}  {tool.name:<21} {tool.description}")
+                try:
+                    key = ask("Tool number or b to change role: ", tools)
+                except Back:
+                    break
+                try:
+                    name = tools[key].name
+                    print(f"\n{ROLES[role]} / {name}")
+                    result = await self.run_tool(role, name)
+                    print(json.dumps(result, indent=2))
+                except Back:
+                    continue
+                except RuntimeError as exc:
+                    show_failure(exc)
+
+    async def run_tool(self, role, name):
+        if name.startswith("list_"):
+            return await self.call(role, name)
+        if name == "get_funding_summary":
+            return await self.call(role, name, fund_id=select("Fund", self.funds))
+        if name == "create_request":
+            return await self.new_request(role)
+        rid = await self.choose_request(role)
+        row = await self.call(role, "get_request", request_id=rid)
+        if name == "get_request":
+            return row
+        return await self.change(role, name, row)
+
+    async def home(self):
+        print(f"\n{ORGS[self.org]}  /  Emergency assistance")
+        print(GUIDE)
+        self.people = {
+            p["id"]: p["name"] for p in await self.records("case", "participants")
+        }
+        self.funds = {f["id"]: f["name"] for f in await self.records("case", "funds")}
+        while True:
+            print(f"\n--- {ORGS[self.org]}  /  Home ---")
+            for fid, name in self.funds.items():
+                print(f"Fund ID {fid} | {name}")
+                await self.balances("case", fid)
+            rows = await self.records("case", "requests")
+            if rows:
+                print(f"Recent requests ({len(rows)} total, choose 2 for all)")
+                for row in rows[:5]:
+                    print(
+                        f"  Request ID {row['id']} | {request_label(row, self.people, self.funds)}"
+                    )
+            else:
+                print("No requests yet. Choose 1 to get started.")
+            try:
+                choice = ask(
+                    "\n1  New request (guided)\n2  View or continue a request\n"
+                    "3  Refresh balances and requests\n4  MCP tool explorer (choose role and tool)\n"
+                    "h  Help    q  Exit\nChoose an option: ",
+                    set("1234h"),
+                )
+                if choice == "1":
+                    print("Case worker / create_request")
+                    await self.guided(await self.new_request("case"))
+                elif choice == "2":
+                    rid = await self.choose_request("case")
+                    await self.guided(
+                        await self.call("case", "get_request", request_id=rid)
+                    )
+                elif choice == "4":
+                    await self.explore()
+                elif choice == "h":
+                    print(GUIDE)
+                    print(
+                        "For the scripted $300 example, exit and run python demo.py --auto.\n"
+                        "For Harbor Haven, run python demo.py --org haven in the virtual environment."
+                    )
+            except Back:
+                continue
+            except RuntimeError as exc:
+                show_failure(exc)
+
+
+async def interactive(org):
+    async with AsyncExitStack() as stack:
+        try:
+            await Console(org, stack).home()
+        except EOFError:
+            print("Demo closed. Submitted changes are saved.")
+        except RuntimeError as exc:
+            show_failure(exc)
 
 
 if __name__ == "__main__":
