@@ -100,8 +100,7 @@ def test_permissions():
 
 def test_isolation():
     create()
-    for name in ("participants", "funds"):
-        assert [x["id"] for x in execute("haven_case", "list_" + name, {})[name]] == [2]
+    assert [x["id"] for x in execute("haven_case", "list_funds", {})["funds"]] == [2]
     for name in ("participant_id", "fund_id"):
         invalid(C, "create_request", "not_found", DATA | {name: 2})
     invalid("haven_case", "get_funding_summary", "not_found", {"fund_id": 1})
@@ -166,7 +165,7 @@ def test_interactive(org, action, status, monkeypatch, capsys):
         [
             "2",
             "1",
-            "9",
+            "999",
             key,
             key,
             "Bus",
@@ -219,7 +218,7 @@ def test_explorer(monkeypatch, capsys):
             tool["get_funding_summary"],
             "",
             tool["create_request"],
-            "",
+            "3",
             "",
             "Rent",
             "$5.25",
@@ -228,10 +227,9 @@ def test_explorer(monkeypatch, capsys):
             tool["get_request"],
             "",
             tool["approve_request"],
-            "",
-            "y",
             "b",
             "2",
+            tool["create_request"],
             tool["approve_request"],
             "",
             "n",
@@ -262,3 +260,49 @@ def test_explorer(monkeypatch, capsys):
     assert out.count("unavailable for the current request status") == 2
     assert '"status": "Paid"' in out
     balance(999475, paid=525)
+
+
+def test_role_discovery():
+    async def check():
+        reads = {
+            "list_requests",
+            "list_participants",
+            "list_funds",
+            "get_request",
+            "get_funding_summary",
+        }
+        for role, writes in [
+            ("case", {"create_request"}),
+            ("manager", {A, R}),
+            ("finance", {P}),
+        ]:
+            async with demo.client(role) as session:
+                assert {
+                    t.name for t in (await session.list_tools()).tools
+                } == reads | writes
+                for name in {"create_request", A, R, P} - writes:
+                    result = await session.call_tool(
+                        name, DATA if name == "create_request" else KEY
+                    )
+                    assert result.isError and "forbidden" in result.content[0].text
+
+    create()
+    asyncio.run(check())
+    assert execute(C, "list_requests", {})["requests"] == [
+        dict(DATA, id=1, status="Pending")
+    ]
+    balance(1000000)
+
+
+def test_participant_seed():
+    from contextlib import closing
+
+    create()
+    with closing(funding.connect()) as db, db:
+        funding.seed_participants(db)
+        assert db.total_changes == 0
+    for staff, ids in [(C, [1, 3, 4, 5, 6]), ("haven_case", [2, 7, 8, 9, 10])]:
+        assert [
+            p["id"] for p in execute(staff, "list_participants", {})["participants"]
+        ] == ids
+    assert execute(C, "get_request", KEY)["participant_id"] == 1

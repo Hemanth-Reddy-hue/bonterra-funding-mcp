@@ -7,6 +7,24 @@ DB = Path(os.getenv("FUND_DB", "funding.sqlite3")).resolve()
 ROLES = {"Approved": "manager", "Rejected": "manager", "Paid": "finance"}
 
 
+def seed_participants(db):
+    db.executemany(
+        "INSERT INTO participants(id,org,name) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
+        [
+            (1, 1, "Alex Reed"),
+            (2, 2, "Sam Kim"),
+            (3, 1, "Maya Patel"),
+            (4, 1, "Jordan Lee"),
+            (5, 1, "Nina Santos"),
+            (6, 1, "Eli Brooks"),
+            (7, 2, "Priya Rao"),
+            (8, 2, "Owen Diaz"),
+            (9, 2, "Ava Chen"),
+            (10, 2, "Noah Grant"),
+        ],
+    )
+
+
 def reset():
     with closing(sqlite3.connect(DB)) as db, db:
         db.executescript("""
@@ -34,17 +52,17 @@ def reset():
             FOREIGN KEY(org,fund_id) REFERENCES funds(org,id));
         CREATE INDEX by_fund ON requests(org,fund_id,status);
         """)
-        for i, prefix, name, participant in [
-            (1, "bridge", "Community Bridge", "Alex Reed"),
-            (2, "haven", "Harbor Haven", "Sam Kim"),
+        for i, prefix, name in [
+            (1, "bridge", "Community Bridge"),
+            (2, "haven", "Harbor Haven"),
         ]:
             db.execute("INSERT INTO organizations VALUES (?,?)", (i, name))
-            db.execute("INSERT INTO participants VALUES (?,?,?)", (i, i, participant))
             db.execute("INSERT INTO funds VALUES (?,?,?,?)", (i, i, "Rent", 1000000))
             for role in ("case", "manager", "finance"):
                 db.execute(
                     "INSERT INTO staff VALUES (?,?,?)", (prefix + "_" + role, i, role)
                 )
+        seed_participants(db)
 
 
 def connect():
@@ -80,7 +98,8 @@ class Ledger:
     def requests(self):
         rows = self.db.execute(
             """SELECT id, participant_id, fund_id, purpose, amount_cents, status
-               FROM requests WHERE org=? ORDER BY id DESC""", (self.org,)
+               FROM requests WHERE org=? ORDER BY id DESC""",
+            (self.org,),
         )
         return {"requests": [dict(row) for row in rows]}
 
@@ -167,6 +186,10 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["reset"])
-    parser.parse_args()
-    reset()
+    parser.add_argument("action", choices=["reset", "seed-participants"])
+    if parser.parse_args().action == "reset":
+        reset()
+    else:
+        with closing(connect()) as db, db:
+            seed_participants(db)
+            print(f"Added {db.total_changes} participants.")

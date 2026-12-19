@@ -122,10 +122,18 @@ TOOLS = {
     ),
 }
 app = Server("community-bridge")
+WRITE_ROLES = {
+    "create_request": "case",
+    "approve_request": funding.ROLES["Approved"],
+    "reject_request": funding.ROLES["Rejected"],
+    "record_payment": funding.ROLES["Paid"],
+}
 
 
 @app.list_tools()
 async def discover():
+    with closing(funding.connect()) as db:
+        _, role = funding.identity(db, os.environ.get("STAFF"))
     return [
         Tool(
             name=name,
@@ -134,6 +142,7 @@ async def discover():
             outputSchema=result.model_json_schema(),
         )
         for name, (desc, args, result, _) in TOOLS.items()
+        if name not in WRITE_ROLES or WRITE_ROLES[name] == role
     ]
 
 

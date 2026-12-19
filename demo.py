@@ -273,8 +273,16 @@ class Console:
             except Back:
                 return
             session = await self.session(role)
+            # Keep the same shortcuts across roles even when discovery omits a tool.
+            shortcuts = {
+                "create_request": "6",
+                "approve_request": "7",
+                "reject_request": "8",
+                "record_payment": "9",
+            }
             tools = {
-                str(i): t for i, t in enumerate((await session.list_tools()).tools, 1)
+                shortcuts.get(t.name, str(i)): t
+                for i, t in enumerate((await session.list_tools()).tools, 1)
             }
             while True:
                 print(
@@ -283,9 +291,15 @@ class Console:
                 for number, tool in tools.items():
                     print(f"{number:>2}  {tool.name:<21} {tool.description}")
                 try:
-                    key = ask("Tool number or b to change role: ", tools)
+                    key = ask(
+                        "Tool number or b to change role: ",
+                        set(tools) | set(shortcuts.values()),
+                    )
                 except Back:
                     break
+                if key not in tools:
+                    print(ERRORS["forbidden"])
+                    continue
                 try:
                     name = tools[key].name
                     print(f"\n{ROLES[role]} / {name}")

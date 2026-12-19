@@ -41,3 +41,7 @@ Follow [MCP authorization](https://modelcontextprotocol.io/specification/2025-11
 ## R7 revision | Request discovery
 
 Staff need visible request IDs to resume work. Add read-only list_requests with no arguments returning {requests: Request[]} for the caller's nonprofit, newest ID first. Show an empty list for a new nonprofit. Verify Ledger.requests with test_request_listing and test_interactive.
+
+## R1 and R6 revision | Role-specific menus and fixtures
+
+Discovery now lists only the selected identity's allowed tools so staff do not start unauthorized forms. Direct calls remain subject to server-side permission checks. Seed five participants per nonprofit for meaningful selection. The seed-participants command adds missing fixture IDs without resetting existing requests.
