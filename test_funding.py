@@ -155,3 +155,38 @@ def test_mcp():
         "committed_cents": 0,
         "paid_cents": 30000,
     }
+
+
+@pytest.mark.parametrize(
+    "org, action, status", [("bridge", "a", "Paid"), ("haven", "r", "Rejected")]
+)
+def test_interactive(org, action, status, monkeypatch, capsys):
+    key = "1" if org == "bridge" else "2"
+    responses = iter(
+        [
+            "2",
+            "999",
+            "1",
+            "9",
+            key,
+            key,
+            "Bus",
+            "0",
+            "12.345",
+            "12.05",
+            "y",
+            "b",
+            "2",
+            "1",
+            action,
+        ]
+        + (["p"] if action == "a" else [])
+        + ["q"]
+    )
+    monkeypatch.setattr("builtins.input", lambda _: next(responses))
+    asyncio.run(demo.interactive(org))
+    output = capsys.readouterr().out
+    assert "not_found" in output
+    assert f"Request #1 | {status} | $12.05" in output
+    assert ("Available $9,987.95" if action == "a" else "Rejected | $12.05") in output
+    assert execute(org + "_case", "get_request", KEY)["status"] == status
