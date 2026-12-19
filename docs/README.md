@@ -97,10 +97,10 @@ stateDiagram-v2
 
 Local simulated USD only. No OAuth runtime or remote transport. A create retry can submit a second request. Next priorities are business agreement on submission keys and audit retention, followed by integration with the production identity provider described in the specification.
 
-The original implementation session took about 5.5 minutes. The earlier walkthrough and later revisions were not fully timed. Total active time is unknown.
+**Elapsed time since the first commit was 1 hour, 51 minutes and 13 seconds.** The interval runs from 11:13:29 (commit `ef60146`) to 13:04:42 IST on 19 December 2026. It includes any breaks and excludes work before the first commit. Active time was not tracked separately.
 
 During initial development a lint change removed SQLite Row.keys(), breaking 16 tests. Converting the row to a dictionary fixed the lookup. The verification run below includes the regression checks.
 
-Windows / Python 3.11.0 verification on 2026-12-19 took about three minutes of review and test development in this pass. After the sign-in change, 125 tests passed in 34.62 seconds and the separate-launch handoff test passed in 7.82 seconds (126 total), including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. After adding read-only history checks for each role, 129 tests passed in 47.40 seconds. With five funds per nonprofit, 133 tests passed in 51.55 seconds. No suite checks were skipped. Other operating systems and production integrations were not tested.
+Verification ran on Windows with Python 3.11.0. After the sign-in change, 125 tests passed in 34.62 seconds and the separate-launch handoff test passed in 7.82 seconds (126 total), including 72 role/state/action combinations across two nonprofits. All 36 installed package versions matched requirements.txt. Ruff and pip check passed. After adding read-only history checks for each role, 129 tests passed in 47.40 seconds. With five funds per nonprofit, 133 tests passed in 51.55 seconds. No suite checks were skipped. Other operating systems and production integrations were not tested.
 
 Launcher verification passed 136/136 tests in both a fresh installation and the existing environment. Repeat launches skipped testing. A deliberate failure in a temporary copy blocked sign-in and cleared the success marker.
